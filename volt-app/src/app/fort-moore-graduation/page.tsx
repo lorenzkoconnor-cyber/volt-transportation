@@ -52,7 +52,7 @@ const faqFor = (s: AppSettings) => {
   return [
     {
       question: "How do I get from the Atlanta airport to Fort Moore for graduation?",
-      answer: `Ride Volt from Hartsfield-Jackson (ATL) to our lobby in Columbus, GA. Vans leave ATL ${departureHours(fromAtl)} every day, and the ride takes about ${hours} hours. Your driver meets you after baggage claim with a Volt sign.`,
+      answer: `Ride Volt from Hartsfield-Jackson (ATL) to our lobby in Columbus, GA. Vans leave ATL ${departureHours(fromAtl)} every day, and the ride takes about ${hours} hours. Your driver picks you up outside your terminal doors (Domestic North N1–N6, Domestic South S1–S6, or International).`,
     },
     {
       question: "Where does the shuttle drop us off in Columbus?",
@@ -114,7 +114,7 @@ export default async function FortMooreGraduationPage() {
   };
 
   const steps = [
-    { icon: Plane, title: "1. Land at ATL", desc: "Your driver meets you after baggage claim at Hartsfield-Jackson with a Volt sign. Add your flight number when you book." },
+    { icon: Plane, title: "1. Land at ATL", desc: "Your driver picks you up outside your terminal doors at Hartsfield-Jackson. Add your flight number when you book." },
     { icon: MapPin, title: "2. Ride to Columbus", desc: `Relax for about ${Math.round((fromAtl.durationMinutes / 60) * 10) / 10} hours while we handle I-85 and I-185. We drop you at our Columbus lobby, or at your hotel if you add a drop-off.` },
     { icon: CalendarCheck, title: "3. Ride back after", desc: "Book a round trip and pick the van back to ATL that fits your flight home." },
   ];

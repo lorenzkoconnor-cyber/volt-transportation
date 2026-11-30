@@ -32,9 +32,9 @@ const UNDO_SECONDS = 5;
 const FALLBACK_SETTINGS: OpsSettings = {
   waitMinutes: 20, waitMaxMinutes: 25, maxShiftHours: 10, businessPhone: "(706) 530-5896",
   spots: {
-    "Domestic – South": { text: "Commercial shuttle pickup (Ground Transportation), Domestic Terminal South side.", photo: null },
-    "Domestic – North": { text: "Commercial shuttle pickup (Ground Transportation), Domestic Terminal North side.", photo: null },
-    "International (Concourse F)": { text: "Commercial shuttle pickup, International Terminal arrivals level.", photo: null },
+    "Domestic – South": { text: "Domestic Terminal South, outside doors S1–S6 — the same spot where we drop off.", photo: null },
+    "Domestic – North": { text: "Domestic Terminal North, outside doors N1–N6 — the same spot where we drop off.", photo: null },
+    "International (Concourse F)": { text: "International Terminal (Concourse F), at the arrivals/departures curb — the same spot where we drop off.", photo: null },
     "Terminal not given": { text: "Your driver will text you the exact spot.", photo: null },
   },
 };

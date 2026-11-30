@@ -237,7 +237,7 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
         <div className={`grid gap-3 ${search.roundTrip ? "sm:grid-cols-2" : "grid-cols-1"}`}>
           <div>
             <Label className="text-[#A1A1AA] text-xs mb-2 block">
-              {search.roundTrip ? "Departure Date" : "Travel Date"}
+              {staff ? "Date the van leaves" : search.roundTrip ? "Departure Date" : "Travel Date"}
             </Label>
             <input
               type="date"

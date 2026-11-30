@@ -93,7 +93,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Where does the shuttle pick me up at the Atlanta airport?",
-      answer: "Your driver meets you in the ground transportation area after baggage claim at Hartsfield-Jackson, holding a Volt sign. We track your flight, so tell us your flight number when you book.",
+      answer: "We pick up at the same spot we drop off at Hartsfield-Jackson: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (arrivals/departures). Your driver texts you when the van arrives. We track your flight, so tell us your flight number when you book.",
     },
     {
       question: "Do I need to book the airport shuttle in advance?",

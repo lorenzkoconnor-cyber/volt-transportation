@@ -26,6 +26,13 @@ export interface OpsSettings extends RunSettings {
   businessPhone: string;
 }
 
+// Same curb for pickup and drop-off (owner, 2026-11-29). Editable in Settings.
+const DEFAULT_SPOTS: Record<string, string> = {
+  "Domestic – South": "Domestic Terminal South, outside doors S1–S6 — the same spot where we drop off.",
+  "Domestic – North": "Domestic Terminal North, outside doors N1–N6 — the same spot where we drop off.",
+  "International (Concourse F)": "International Terminal (Concourse F), at the arrivals/departures curb — the same spot where we drop off.",
+};
+
 const SPOT_COLUMNS: Record<string, string> = {
   "Domestic – South": "atl_spot_domestic_south",
   "Domestic – North": "atl_spot_domestic_north",
@@ -38,7 +45,7 @@ export async function loadOpsSettings(sb: Db): Promise<OpsSettings> {
   const spots: OpsSettings["spots"] = {};
   for (const t of TERMINALS) {
     const col = SPOT_COLUMNS[t];
-    spots[t] = { text: row?.[col] ?? "Commercial shuttle pickup area (Ground Transportation).", photo: row?.[`${col}_photo`] ?? null };
+    spots[t] = { text: row?.[col] ?? DEFAULT_SPOTS[t], photo: row?.[`${col}_photo`] ?? null };
   }
   spots[UNKNOWN_TERMINAL] = { text: "Your driver will text you the exact spot.", photo: null };
   return {
@@ -109,14 +116,17 @@ export function tripOf(tv: any): RunTrip & { date: string; time: string } {
 
 /**
  * Runs for a day (Eastern). Late-night runs from the day before that are still
- * going are included too, so a 10 PM pickup doesn't vanish at midnight.
+ * going are included too, so a 10 PM pickup doesn't vanish at midnight. Runs
+ * dated tomorrow whose van leaves Volt before midnight tonight (e.g. a 12 AM
+ * ATL pickup leaves at 10 PM) are included as well, so the driver can tap
+ * "Left Volt" and riders get their on-the-way text.
  */
 export async function loadRuns(sb: Db, opts: { date?: string; driverId?: string; tripVehicleIds?: string[] }): Promise<RunPayload[]> {
   let q = sb.from("trip_vehicles").select(TV_SELECT);
   if (opts.tripVehicleIds) q = q.in("id", opts.tripVehicleIds);
   else {
     const date = opts.date ?? easternToday();
-    q = q.in("trip.departure_date", [shiftDate(date, -1), date]);
+    q = q.in("trip.departure_date", [shiftDate(date, -1), date, shiftDate(date, 1)]);
   }
   if (opts.driverId) q = q.eq("driver_id", opts.driverId);
   const { data: tvs, error } = await q;
@@ -146,6 +156,10 @@ export async function loadRuns(sb: Db, opts: { date?: string; driverId?: string;
     const events: RunEvent[] = (eventsRes.data ?? [])
       .filter((e: any) => e.trip_vehicle_id === tv.id)
       .map((e: any) => ({ id: e.id, kind: e.kind, terminal: e.terminal, reservationId: e.reservation_id, note: e.note, actor: e.actor, at: e.happened_at }));
+    // Tomorrow's runs only when the van leaves Volt before midnight tonight.
+    if (!opts.tripVehicleIds && trip.date > today) {
+      if (runSchedule(trip).leaveVolt >= easternInstant(shiftDate(today, 1), "00:00")) continue;
+    }
     // Yesterday's runs only while they're still going (or ended in the last hour).
     if (!opts.tripVehicleIds && trip.date < today) {
       const done = events.find((e) => e.kind === "run_completed");

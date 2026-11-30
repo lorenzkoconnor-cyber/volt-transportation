@@ -76,10 +76,12 @@ async function fetchSlots(from: string, to: string, date: string, staffView = fa
 // ATL (heading there) or when to be picked up at ATL (heading home). For the
 // ATL-bound leg `date` is the arrival date, so the evening before is loaded too
 // — a late departure can reach ATL after midnight.
+// Team Portal (`byLeaveDate`): `date` is the day the van leaves Volt instead —
+// staff book "the 10 PM tonight", not "arrive ATL at midnight tomorrow".
 async function fetchAirportLeg(
-  from: LocationKey, to: LocationKey, date: string, staffView = false,
+  from: LocationKey, to: LocationKey, date: string, staffView = false, byLeaveDate = false,
 ): Promise<{ slots: DepartureSlot[]; timing: FlightTimingSettings }> {
-  const toAirport = to === "atl";
+  const toAirport = to === "atl" && !byLeaveDate;
   const days = await Promise.all(
     (toAirport ? [shiftDate(date, -1), date] : [date]).map((d) => fetchDay(from, to, d, staffView)),
   );
@@ -182,9 +184,9 @@ export default function Step2Departures({
         .catch(fail);
     } else {
       Promise.all([
-        fetchAirportLeg(search.from, search.to, search.date, customTimes),
+        fetchAirportLeg(search.from, search.to, search.date, customTimes, staff),
         search.roundTrip && search.returnDate
-          ? fetchAirportLeg(search.to, search.from, search.returnDate, customTimes)
+          ? fetchAirportLeg(search.to, search.from, search.returnDate, customTimes, staff)
           : Promise.resolve(null),
       ])
         .then(([out, ret]) =>
@@ -292,6 +294,7 @@ export default function Step2Departures({
             onSelect={setSelectedOutbound}
             to={search.to}
             date={search.date}
+            staff={staff}
             label={`${search.roundTrip ? "Outbound" : "Your Ride"} — ${LOCATIONS[search.from].short} → ${LOCATIONS[search.to].short} · ${formatDate(search.date)}`}
           />
           {customTimes && (
@@ -306,6 +309,7 @@ export default function Step2Departures({
               onSelect={setSelectedReturn}
               to={search.from}
               date={search.returnDate}
+              staff={staff}
               label={`Return — ${LOCATIONS[search.to].short} → ${LOCATIONS[search.from].short} · ${formatDate(search.returnDate)}`}
             />
           )}
@@ -498,6 +502,7 @@ function DepartureGrid({
   label,
   to,
   date,
+  staff = false,
 }: {
   slots: DepartureSlot[];
   selected: DepartureSlot | null;
@@ -505,14 +510,20 @@ function DepartureGrid({
   label: string;
   to: LocationKey;
   date: string;
+  staff?: boolean;
 }) {
   const { business } = useAppSettings();
   const toAirport = to === "atl";
+  // Team Portal: staff think in van departures, so the Leaves-Volt time is the
+  // big one (riders see their ATL arrival time first).
+  const leaveFirst = toAirport && staff;
   return (
     <div>
       <h3 className="text-white font-semibold">{label}</h3>
       <p className="text-[#A1A1AA] text-xs mt-1 mb-3">
-        {toAirport
+        {leaveFirst
+          ? "Big time = when the van leaves Volt. The ATL arrival time is underneath."
+          : toAirport
           ? "Choose when you'd like to arrive at ATL — we'll show when your shuttle leaves Volt."
           : "Choose when you'd like to be picked up at ATL — we'll estimate your arrival in Columbus."}
       </p>
@@ -525,8 +536,16 @@ function DepartureGrid({
           {slots.map((slot) => {
             const isSelected = selected?.id === slot.id;
             const callToBook = isCallToBook(slot);
-            const primary = toAirport ? slot.arrivalDisplayTime ?? slot.displayTime : slot.displayTime;
-            const secondary = toAirport
+            const leaveDay = slot.date && slot.date !== date ? ` · ${formatDateShort(slot.date)}` : "";
+            const primary = leaveFirst
+              ? `${slot.displayTime}${leaveDay}`
+              : toAirport ? slot.arrivalDisplayTime ?? slot.displayTime : slot.displayTime;
+            const secondary = leaveFirst
+              ? slot.arrivalDisplayTime ? {
+                  label: "Arrives ATL",
+                  time: `~${slot.arrivalDisplayTime}${slot.arrivalDate && slot.arrivalDate !== date ? ` · ${formatDateShort(slot.arrivalDate)}` : ""}`,
+                } : null
+              : toAirport
               ? { label: "Leaves Volt", time: `${slot.displayTime}${slot.date && slot.date !== date ? ` · ${formatDateShort(slot.date)}` : ""}` }
               : slot.arrivalDisplayTime
               ? { label: "Arrives Columbus", time: `~${slot.arrivalDisplayTime}` }
@@ -544,7 +563,7 @@ function DepartureGrid({
               <>
                 <div className="flex items-center justify-center gap-1">
                   <Clock className="w-3 h-3 opacity-70" />
-                  <span className="text-sm font-semibold">{toAirport && slot.arrivalDisplayTime ? "~" : ""}{primary}</span>
+                  <span className="text-sm font-semibold">{toAirport && !leaveFirst && slot.arrivalDisplayTime ? "~" : ""}{primary}</span>
                 </div>
                 <SlotTags slot={slot} />
                 {secondary && (

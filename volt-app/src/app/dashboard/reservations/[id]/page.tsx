@@ -22,7 +22,7 @@ import {
   Pencil, Printer, MessageSquare, History, Undo2, Lock, Trash2, Nfc,
 } from "lucide-react";
 import { HouseTag } from "@/components/admin/TripTags";
-import { cashReceivedError, cashReceivedNote } from "@/lib/cash";
+import { cashReceivedError } from "@/lib/cash";
 
 
 const PAY_ICONS = { stripe: CreditCard, square: Nfc, cash: Banknote, comp: Gift } as const;
@@ -168,19 +168,24 @@ export default function ReservationDetailPage() {
   const [markCash, setMarkCash] = useState("");
   const markPaymentPaid = async (p: any) => {
     setError("");
-    let notes: string | undefined;
+    let receivedCents: number | undefined;
     if (p.method === "cash") {
-      const received = Math.round((parseFloat(markCash) || 0) * 100);
-      const err = cashReceivedError(received, p.amount_cents);
+      receivedCents = Math.round((parseFloat(markCash) || 0) * 100);
+      const err = cashReceivedError(receivedCents, p.amount_cents);
       if (err) { setError(err); return; }
-      notes = [p.notes, cashReceivedNote(received, p.amount_cents)].filter((x: string | null) => x && x !== "To be collected").join(" · ");
     }
     setBusy(true);
-    const { error: err } = await sb.from("payments")
-      .update({ status: "paid", ...(notes !== undefined ? { notes } : {}) })
-      .eq("id", p.id).eq("status", "pending");
-    if (err) setError(err.message);
-    else { setMarkingId(null); setMarkCash(""); await load(); }
+    try {
+      // Server route: office staff can't update payments from the browser.
+      const res = await fetch(`/api/payments/${p.id}/mark-paid`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ receivedCents }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error ?? "Could not mark the payment paid.");
+      setMarkingId(null); setMarkCash(""); await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark the payment paid.");
+    }
     setBusy(false);
   };
 

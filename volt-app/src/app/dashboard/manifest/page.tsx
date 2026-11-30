@@ -157,9 +157,31 @@ function ManifestContent() {
     setBusy(false);
   };
 
+  const [departNotice, setDepartNotice] = useState("");
   const setTripStatus = async (status: string) => {
     setBusy(true);
     setError("");
+    if (status === "in_progress") {
+      // Server route: also records "Left Volt" for any van the driver didn't
+      // tap, which texts ATL riders their on-the-way message + tracking link.
+      try {
+        const res = await fetch(`/api/trips/${tripId}/depart`, { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error ?? "Couldn't mark the trip departed.");
+        if (data.fromAtl) {
+          setDepartNotice(
+            data.vans === 0 ? "No van is assigned to this trip, so no texts were sent. Assign a van on Dispatch."
+            : data.vansMarked > 0 ? `Marked as left Volt — riders were texted their on-the-way message and tracking link.${data.statusChanged ? "" : " The trip stays open for bookings until the pickup time."}`
+            : "This van was already marked as left Volt — riders were texted then.",
+          );
+        }
+        await load();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Couldn't mark the trip departed.");
+      }
+      setBusy(false);
+      return;
+    }
     const { error: err } = await sb.from("trips").update({ status }).eq("id", tripId);
     if (err) setError(err.message);
     else await load();
@@ -214,6 +236,13 @@ function ManifestContent() {
         <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
           <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
           <p className="text-red-400 text-sm">{error}</p>
+        </div>
+      )}
+
+      {departNotice && (
+        <div className="flex items-start gap-2 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-3">
+          <CheckCircle2 className="w-4 h-4 text-green-400 flex-shrink-0 mt-0.5" />
+          <p className="text-green-400 text-sm">{departNotice}</p>
         </div>
       )}
 

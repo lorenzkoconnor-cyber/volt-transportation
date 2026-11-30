@@ -184,21 +184,21 @@ export default async function LocationsPage() {
                       <Plane className="w-4 h-4 text-[#A1A1AA] flex-shrink-0 mt-0.5" />
                       <div>
                         <div className="text-white font-medium text-sm">Drop-Off & Pickup</div>
-                        <div className="text-[#A1A1AA] text-sm mt-0.5">Domestic Terminal curbside. Terminal confirmed at time of booking based on your airline.</div>
+                        <div className="text-[#A1A1AA] text-sm mt-0.5">Same spot for drop-off and pickup: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (arrivals/departures). Terminal confirmed at booking based on your airline.</div>
                       </div>
                     </div>
                     <div className="flex items-start gap-3">
                       <Clock className="w-4 h-4 text-[#A1A1AA] flex-shrink-0 mt-0.5" />
                       <div>
                         <div className="text-white font-medium text-sm">Return Pickups</div>
-                        <div className="text-[#A1A1AA] text-sm mt-0.5">Meet your driver at the designated ground transportation area after baggage claim</div>
+                        <div className="text-[#A1A1AA] text-sm mt-0.5">Meet your driver at the same terminal doors where we drop off — your driver texts you when the van arrives</div>
                       </div>
                     </div>
                   </div>
 
                   <div className="glass rounded-xl p-4 border border-[#FCC300]/20">
                     <p className="text-[#FCC300] text-sm font-medium">
-                      ✈️ Volt picks up from ATL in the ground transportation area after baggage claim. Your driver will be waiting with a Volt sign.
+                      ✈️ Volt picks up at the same spot we drop off: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (arrivals/departures).
                     </p>
                   </div>
                 </div>
