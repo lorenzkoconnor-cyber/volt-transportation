@@ -46,7 +46,7 @@ test("split cash + card: fee only on the card share", () => {
 });
 
 test("round trip splits between both drivers; return leg waits until it runs", () => {
-  const r = resv({ is_round_trip: true, tip_cents: 1001, return_trip: trip("t2", "2026-11-20", [["d2", "Lorenz"]], "scheduled") });
+  const r = resv({ is_round_trip: true, tip_cents: 1001, return_trip: trip("t2", "2026-11-20", [["d2", "Lorenzo"]], "scheduled") });
   let shares = tipShares([r], opts());
   assert.equal(shares.length, 1);
   assert.equal(shares[0].netCents, 501);

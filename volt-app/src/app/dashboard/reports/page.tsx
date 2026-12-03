@@ -6,7 +6,7 @@ import { formatCents, formatDateShort, localDateString } from "@/lib/format";
 import { TrendingUp, Users, Truck, DollarSign, Loader2, Download, HeartHandshake, Clock } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
 import HowRidersFoundUsCard from "@/components/admin/HowRidersFoundUsCard";
-import BookingTimesCard from "@/components/admin/BookingTimesCard";
+import MonthDaysCard from "@/components/admin/MonthDaysCard";
 import OnTimeCard from "@/components/admin/OnTimeCard";
 import ProfitCalculatorCard from "@/components/admin/ProfitCalculatorCard";
 import { useAppSettings } from "@/context/SettingsContext";
@@ -174,9 +174,7 @@ export default function ReportsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const maxRevenue = Math.max(1, ...daily.map((d) => d.revenue));
   const activeDays = Math.max(1, daily.length);
-  const chartDays = daily.slice(-30); // keep the chart readable on 90d
 
   return (
     <div className="space-y-6">
@@ -214,7 +212,7 @@ export default function ReportsPage() {
 
       <HowRidersFoundUsCard days={PERIOD_DAYS[period]} />
 
-      <BookingTimesCard />
+      <MonthDaysCard />
 
       <OnTimeCard days={PERIOD_DAYS[period]} />
 
@@ -278,30 +276,6 @@ export default function ReportsPage() {
         </div>
       ) : (
         <>
-          {/* Revenue chart */}
-          <div className="glass rounded-2xl p-6">
-            <h2 className="text-white font-bold text-lg mb-6">
-              Daily Revenue{period === "90d" && chartDays.length < daily.length ? " (last 30 days shown)" : ""}
-            </h2>
-            <div className="flex items-end gap-1.5 sm:gap-3 h-48 overflow-x-auto">
-              {chartDays.map((day) => (
-                <div key={day.date} className="flex-1 min-w-[28px] flex flex-col items-center gap-2">
-                  <div className="text-white text-[10px] sm:text-xs font-semibold">
-                    {day.revenue >= 100000 ? `$${(day.revenue / 100000).toFixed(1)}k` : formatCents(day.revenue)}
-                  </div>
-                  <div className="w-full flex items-end" style={{ height: "140px" }}>
-                    <div
-                      className="w-full rounded-t-lg bg-[#FCC300] hover:bg-[#FFD54A] transition-colors cursor-default"
-                      style={{ height: `${Math.max(2, (day.revenue / maxRevenue) * 100)}%` }}
-                      title={`${formatDateShort(day.date)}: ${formatCents(day.revenue)}`}
-                    />
-                  </div>
-                  <div className="text-[#A1A1AA] text-[10px] sm:text-xs whitespace-nowrap">{formatDateShort(day.date)}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
           {/* Route performance */}
           <div className="glass rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-white/8">

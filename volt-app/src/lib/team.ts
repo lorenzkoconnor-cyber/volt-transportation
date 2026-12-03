@@ -54,24 +54,24 @@ export const TEAM: TeamMember[] = [
     ],
     askMeAbout: ["Business and community partnerships", "Military and Fort Moore travel"],
     gallery: [
-      { src: "/images/team/all3-lorenz-william-gary.webp", alt: "Lorenz, William and Gary in front of a Volt van at the Volt Transportation building" },
+      { src: "/images/team/all3-lorenz-william-gary.webp", alt: "Lorenzo, William and Gary in front of a Volt van at the Volt Transportation building" },
     ],
   },
   {
-    slug: "lorenz",
-    name: "Lorenz",
+    slug: "lorenzo",
+    name: "Lorenzo",
     title: "Manager",
     email: "lorenz@contactvolt.com",
-    photo: { src: "/images/team/lorenz.webp", alt: "Lorenz, manager at Volt Transportation, at the Volt office entrance" },
+    photo: { src: "/images/team/lorenz.webp", alt: "Lorenzo, manager at Volt Transportation, at the Volt office entrance" },
     bio: [
-      "Lorenz manages Volt's day-to-day operations, from the schedule and the front desk to making sure every passenger gets where they're going.",
+      "Lorenzo manages Volt's day-to-day operations, from the schedule and the front desk to making sure every passenger gets where they're going.",
       "If you have a question about a booking, he's a great person to call.",
     ],
     askMeAbout: ["Booking and changing reservations", "Flight-based pickups at ATL"],
     gallery: [
-      { src: "/images/team/lorenz-greeting-customer.webp", alt: "Lorenz shaking hands with a passenger seated in a Volt van" },
-      { src: "/images/team/lorenz-open-trunk.webp", alt: "Lorenz opening the luggage area of a Volt van" },
-      { src: "/images/team/lorenz-open-trunk-2.webp", alt: "Lorenz helping with luggage at a Volt van" },
+      { src: "/images/team/lorenz-greeting-customer.webp", alt: "Lorenzo shaking hands with a passenger seated in a Volt van" },
+      { src: "/images/team/lorenz-open-trunk.webp", alt: "Lorenzo opening the luggage area of a Volt van" },
+      { src: "/images/team/lorenz-open-trunk-2.webp", alt: "Lorenzo helping with luggage at a Volt van" },
     ],
   },
 ];

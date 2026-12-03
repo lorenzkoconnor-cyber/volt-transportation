@@ -14,6 +14,13 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async redirects() {
+    // Lorenz → Lorenzo (2026-12-03): keep already-printed cards / QR codes working.
+    return [
+      { source: "/team/lorenz", destination: "/team/lorenzo", permanent: true },
+      { source: "/team/lorenz/:path*", destination: "/team/lorenzo/:path*", permanent: true },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
