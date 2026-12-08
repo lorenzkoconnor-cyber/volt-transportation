@@ -105,13 +105,15 @@ export default function LiveBoard() {
     return { run, d, issues, pos: estimatePosition(d, run.trip.routeMinutes, now) };
   });
   const active = rows.filter((r) => r.d.stage !== "completed");
+  // A merged drop-off + pickup is one van out, not two.
+  const activeVans = active.length - active.filter((r) => r.run.trip.merge?.role === "pickup" && active.some((x) => x.run.tripVehicleId === r.run.trip.mergeRunId)).length;
   const problems = rows.flatMap((r) => r.issues.map((i) => ({ ...i, run: r.run })));
 
   return (
     <section className="glass rounded-2xl overflow-hidden">
       <div className="px-5 py-3 border-b border-white/8 flex items-center justify-between gap-2">
         <span className="text-white font-semibold flex items-center gap-2"><Radio className="w-4 h-4 text-[#FCC300]" /> Live board</span>
-        <span className="text-[#A1A1AA] text-xs">{active.length} van{active.length === 1 ? "" : "s"} running or due today · updates every 20s</span>
+        <span className="text-[#A1A1AA] text-xs">{activeVans} van{activeVans === 1 ? "" : "s"} running or due today · updates every 20s</span>
       </div>
       {error && <p className="px-5 py-2 text-red-400 text-sm">{error}</p>}
 
@@ -136,19 +138,20 @@ export default function LiveBoard() {
             const noShow = run.riders.filter((r) => r.noShow).reduce((s, r) => s + r.partySize, 0);
             const n = d.next;
             const override =
-              n.type === "leave_volt" ? { body: { kind: "left_volt" }, text: `Mark ${run.driver?.firstName ?? "the van"} as left Volt? Riders get the "on the way" text.` }
+              n.type === "leave_volt" ? { body: { kind: "left_volt" }, text: d.waitsAtAtl ? "Start this ATL pickup? Riders get a text that the van is at ATL." : `Mark ${run.driver?.firstName ?? "the van"} as left Volt? Riders get the "on the way" text.` }
               : n.type === "arrive" ? { body: { kind: "arrived_stop", terminal: n.terminal }, text: `Mark the van as arrived at ${terminalShort(n.terminal)}? Riders there get the arrival text.` }
               : n.type === "stop_done" || n.type === "drop_off" ? { body: { kind: "stop_done", terminal: n.terminal }, text: `Mark ${terminalShort(n.terminal)} as done?` }
-              : n.type === "back_at_volt" ? { body: { kind: "run_completed" }, text: "Mark this trip as back at Volt (finished)?" }
+              : n.type === "back_at_volt" ? { body: { kind: "run_completed" }, text: d.merge?.role === "dropoff" ? "Mark this drop-off as finished? The van stays at ATL for its pickup." : "Mark this trip as back at Volt (finished)?" }
               : null;
             return (
               <div key={run.tripVehicleId} className={`px-5 py-4 ${d.stage === "completed" ? "opacity-50" : ""}`}>
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div>
                     <div className="text-white font-semibold">
-                      {staffTripTime(run.trip.kind === "from_atl" ? "atl" : "columbus", run.trip.date, run.trip.time, run.trip.routeMinutes).text} · {run.trip.kind === "from_atl" ? "ATL → Columbus" : "Columbus → ATL"}
+                      {staffTripTime(run.trip.kind === "from_atl" ? "atl" : "columbus", run.trip.date, run.trip.time, run.trip.routeMinutes)[run.trip.merge ? "main" : "text"]} · {run.trip.kind === "from_atl" ? "ATL → Columbus" : "Columbus → ATL"}
                     </div>
                     <div className="text-[#A1A1AA] text-xs">
+                      {run.trip.merge && <span className="text-emerald-300">Merged with {to12h(run.trip.merge.otherTime)} {run.trip.merge.role === "dropoff" ? "pickup" : "drop-off"} · </span>}
                       {run.driver?.name ?? "No driver"} · {run.vehicle?.name ?? "no van"} · {boarded}/{riders} boarded{noShow ? ` · ${noShow} no-show` : ""}
                     </div>
                   </div>

@@ -14,7 +14,8 @@ import {
   ArrowRight, Clock, MapPin, CheckCircle2, AlertCircle, Loader2, Banknote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TripTime, HouseTag } from "@/components/admin/TripTags";
+import { countTrips, loadMerges, mergePartner } from "@/lib/trip-merge";
+import { TripTime, HouseTag, MergedTag } from "@/components/admin/TripTags";
 import { loadHouseStops } from "@/lib/house-stops";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -26,6 +27,7 @@ interface DashTrip {
   id: string;
   trip: any;           // for <TripTime>
   houseStops: number;
+  merged: boolean;
   route: string;
   passengers: number;
   capacity: number;
@@ -122,6 +124,9 @@ export default function AdminDashboardPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const house = await loadHouseStops(sb, (tripsRes.data ?? []).map((t: any) => t.id));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tripIds = (tripsRes.data ?? []).map((t: any) => t.id as string);
+      const merges = await loadMerges(sb, tripIds);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setTrips((tripsRes.data ?? []).map((t: any) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const drivers = (t.trip_vehicles ?? [])
@@ -132,6 +137,7 @@ export default function AdminDashboardPage() {
           id: t.id,
           trip: t,
           houseStops: (house[t.id]?.pickups ?? 0) + (house[t.id]?.dropoffs ?? 0),
+          merged: !!mergePartner(t.id, merges),
           route: t.route?.name ?? "—",
           passengers: t.seats_booked,
           capacity: t.total_capacity,
@@ -174,7 +180,7 @@ export default function AdminDashboardPage() {
         collectedToday,
         paymentsToday: paidToday.length,
         passengersToday,
-        tripsToday: (tripsRes.data ?? []).length,
+        tripsToday: countTrips(tripIds, merges),
         activeVehicles: (vehiclesRes.data ?? []).length,
       });
       setLoading(false);
@@ -250,9 +256,10 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <TripTime trip={trip.trip} className="text-white font-semibold text-sm" />
+                          <TripTime trip={trip.trip} merged={trip.merged} className="text-white font-semibold text-sm" />
                           <span className="text-[#A1A1AA] text-sm truncate">{trip.route}</span>
                           <HouseTag count={trip.houseStops} />
+                          {trip.merged && <MergedTag />}
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-[#A1A1AA] flex-wrap">
                           <span className="flex items-center gap-1">

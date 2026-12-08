@@ -17,6 +17,7 @@ import {
 } from "@/lib/driver-run";
 import type { ActionInput, OpsSettings, RunPayload } from "@/lib/driver-runs-server";
 import { phoneHref } from "@/lib/settings";
+import { waitLabel } from "@/lib/trip-merge";
 import { staffTripTime } from "@/lib/trip-timeline";
 
 interface Loaded {
@@ -290,8 +291,13 @@ export default function MyTripsPage() {
                 </div>
                 <div className="text-white text-sm">
                   {run.trip.kind === "from_atl" ? "ATL → Columbus" : "Columbus → ATL"}
-                  {run.trip.kind === "from_atl" && <span className="text-[#FCC300]"> · {staffTripTime(run.trip.kind === "from_atl" ? "atl" : "columbus", run.trip.date, run.trip.time, run.trip.routeMinutes).sub}</span>}
+                  {run.trip.kind === "from_atl" && !run.trip.merge && <span className="text-[#FCC300]"> · {staffTripTime(run.trip.kind === "from_atl" ? "atl" : "columbus", run.trip.date, run.trip.time, run.trip.routeMinutes).sub}</span>}
                 </div>
+                {run.trip.merge && (
+                  <div className="text-emerald-300 text-xs mt-0.5">
+                    1 trip with the {to12h(run.trip.merge.otherTime)} {run.trip.merge.role === "dropoff" ? "ATL pickup" : "drop-off"} · {waitLabel(run.trip.merge.waitMinutes)}
+                  </div>
+                )}
                 <div className="text-[#A1A1AA] text-xs mt-0.5">
                   {count} rider{count === 1 ? "" : "s"} · {d.stops.length} stop{d.stops.length === 1 ? "" : "s"} · {run.vehicle?.name ?? "no van"}
                   {isOffice && run.driver ? ` · ${run.driver.name}` : ""}

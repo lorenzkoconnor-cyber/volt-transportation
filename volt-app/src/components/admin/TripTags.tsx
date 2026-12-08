@@ -1,14 +1,15 @@
-import { Home, MessageSquare, PlaneLanding } from "lucide-react";
+import { Home, Link2, MessageSquare, PlaneLanding } from "lucide-react";
 import { staffTripTime } from "@/lib/trip-timeline";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // A trip's time as staff should read it: "Leave Volt 6:00 AM", or for an
 // airport pickup "ATL pickup 6:00 PM · leave Volt by 4:00 PM".
-export function TripTime({ trip, className = "", subClassName = "", stacked = false }: {
+export function TripTime({ trip, className = "", subClassName = "", stacked = false, merged = false }: {
   trip: any;           // trips row with departure_date, departure_time, route(origin_key, duration_minutes)
   className?: string;
   subClassName?: string;
+  merged?: boolean;    // half of a merged trip: the van is already out, so no "leave Volt by"
   stacked?: boolean;   // put "leave Volt by…" on its own line
 }) {
   const t = staffTripTime(trip?.route?.origin_key, trip?.departure_date ?? "", trip?.departure_time ?? "", trip?.route?.duration_minutes);
@@ -18,7 +19,7 @@ export function TripTime({ trip, className = "", subClassName = "", stacked = fa
         {t.atlPickup && <PlaneLanding className="w-3.5 h-3.5 text-sky-300 flex-shrink-0" />}
         {t.main}
       </span>
-      {t.sub && <span className={`text-[#A1A1AA] font-normal text-xs ${subClassName}`}>{stacked ? t.sub : `· ${t.sub}`}</span>}
+      {t.sub && !merged && <span className={`text-[#A1A1AA] font-normal text-xs ${subClassName}`}>{stacked ? t.sub : `· ${t.sub}`}</span>}
     </span>
   );
 }
@@ -40,6 +41,16 @@ export function HouseTag({ pickup, dropoff, count, solid = false, className = ""
       solid ? "bg-orange-500 border-orange-300 text-white" : "bg-orange-500/15 border-orange-400/40 text-orange-300"
     } ${className}`}>
       <Home className="w-3 h-3" />{label}
+    </span>
+  );
+}
+
+// Half of a merged trip: the same van drops off at ATL and brings riders back.
+export function MergedTag({ className = "" }: { className?: string }) {
+  return (
+    <span title="Merged: drop-off and pickup count as 1 trip"
+      className={`inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 whitespace-nowrap ${className}`}>
+      <Link2 className="w-3 h-3" />Merged
     </span>
   );
 }

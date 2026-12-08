@@ -7,11 +7,12 @@ import { easternToday } from "@/lib/format";
 import { enqueue, type QueueItem } from "@/lib/notifications/queue";
 import { emailHtml, isDeliverableEmail } from "@/lib/notifications/email";
 import { raiseStaffAlert } from "@/lib/notifications/alerts";
+import { loadMerges, mergeWait, STRAIGHT_THROUGH_MINUTES } from "@/lib/trip-merge";
 import { appUrl } from "@/lib/reservation-messages";
 import {
   DEFAULT_RUN_SETTINGS, TERMINALS, UNKNOWN_TERMINAL, deriveRun, easternInstant, etaForStop, runSchedule,
-  terminalShort, to12h, windowLabel, clockLabel, MESSAGE_MAX,
-  type EventKind, type RunEvent, type RunKind, type RunRider, type RunSettings, type RunTrip,
+  terminalShort, to12h, waitsAtAtl, windowLabel, clockLabel, MESSAGE_MAX,
+  type EventKind, type RunEvent, type RunKind, type RunMerge, type RunRider, type RunSettings, type RunTrip,
 } from "@/lib/driver-run";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -78,6 +79,8 @@ export interface RunPayload {
   trip: {
     id: string; date: string; time: string; kind: RunKind; routeName: string;
     routeMinutes: number; departureAt: string; status: string; isPrivate: boolean;
+    merge: RunMerge | null;        // set when this same van does the other half too
+    mergeRunId: string | null;     // the other half's tripVehicleId
   };
   vehicle: { id: string; name: string; plate: string; capacity: number } | null;
   driver: { id: string; name: string; firstName: string; photoUrl: string | null } | null;
@@ -136,7 +139,8 @@ export async function loadRuns(sb: Db, opts: { date?: string; driverId?: string;
 
   const tripIds = [...new Set(rows.map((tv: any) => tv.trip_id))] as string[];
   const tvIds = rows.map((tv: any) => tv.id);
-  const [riders, eventsRes, checksRes] = await Promise.all([
+  const [mergeOf, riders, eventsRes, checksRes] = await Promise.all([
+    loadRunMerges(sb, rows, tripIds),
     loadRiders(sb, tripIds),
     sb.from("trip_run_events")
       .select("id, trip_vehicle_id, kind, terminal, reservation_id, note, actor, happened_at")
@@ -172,6 +176,7 @@ export async function loadRuns(sb: Db, opts: { date?: string; driverId?: string;
         id: tv.trip_id, date: trip.date, time: trip.time, kind: trip.kind,
         routeName: tv.trip.route?.name ?? "", routeMinutes: trip.routeMinutes, departureAt: trip.departureAt,
         status: tv.trip.status, isPrivate: !!tv.trip.is_private,
+        merge: mergeOf.get(tv.id)?.merge ?? null, mergeRunId: mergeOf.get(tv.id)?.runId ?? null,
       },
       vehicle: tv.vehicle ? { id: tv.vehicle.id, name: tv.vehicle.name, plate: tv.vehicle.license_plate, capacity: tv.vehicle.capacity } : null,
       driver: tv.driver ? {
@@ -184,6 +189,26 @@ export async function loadRuns(sb: Db, opts: { date?: string; driverId?: string;
     });
   }
   return out.sort((a, b) => a.trip.departureAt.localeCompare(b.trip.departureAt));
+}
+
+/** For each run on a merged trip: its other half, when the same van is on both. */
+async function loadRunMerges(sb: Db, rows: any[], tripIds: string[]): Promise<Map<string, { merge: RunMerge; runId: string }>> {
+  const out = new Map<string, { merge: RunMerge; runId: string }>();
+  const merges = await loadMerges(sb, tripIds);
+  if (!merges.length) return out;
+  const { data } = await sb.from("trip_vehicles").select(TV_SELECT)
+    .in("trip_id", merges.flatMap((m) => [m.dropoff_trip_id, m.pickup_trip_id]));
+  for (const tv of rows) {
+    const m = merges.find((x) => x.dropoff_trip_id === tv.trip_id || x.pickup_trip_id === tv.trip_id);
+    if (!m) continue;
+    const role = m.dropoff_trip_id === tv.trip_id ? "dropoff" as const : "pickup" as const;
+    const otherId = role === "dropoff" ? m.pickup_trip_id : m.dropoff_trip_id;
+    const other = (data ?? []).find((x: any) => x.trip_id === otherId && x.vehicle_id === tv.vehicle_id);
+    const wait = other ? (role === "dropoff" ? mergeWait(tv.trip, other.trip) : mergeWait(other.trip, tv.trip)) : null;
+    if (wait === null) continue;
+    out.set(tv.id, { runId: other.id, merge: { role, waitMinutes: wait, otherTime: String(other.trip.departure_time).slice(0, 5) } });
+  }
+  return out;
 }
 
 /** Riders per trip id, one entry per booking (party). */
@@ -355,6 +380,14 @@ async function sideEffects(sb: Db, run: RunPayload, e: RunEvent, ctx: ActionCont
     case "left_volt":
       if (run.trip.kind === "to_atl") {
         await sb.from("trips").update({ status: "in_progress" }).eq("id", run.trip.id).in("status", ["scheduled", "boarding"]);
+        // Merged with a pickup right after the drop-off: the van is on its way
+        // to those riders too, so start that run (they get their text now).
+        if (run.trip.merge?.role === "dropoff" && run.trip.merge.waitMinutes <= STRAIGHT_THROUGH_MINUTES && run.trip.mergeRunId) {
+          const [pickup] = await loadRuns(sb, { tripVehicleIds: [run.trip.mergeRunId] });
+          if (pickup && !pickup.events.some((x) => x.kind === "left_volt")) {
+            await applyRunAction(sb, pickup, ctx, { kind: "left_volt", at: e.at, clientId: `merge:${run.tripVehicleId}` });
+          }
+        }
       } else {
         await notifyRiders(sb, run, "on_the_way");
       }
@@ -400,8 +433,9 @@ async function notifyRiders(sb: Db, run: RunPayload, what: "on_the_way" | "arriv
     let key: string;
     if (what === "on_the_way") {
       key = `track_start:${run.trip.id}:${row.id}`;
-      subject = "Your Volt driver is on the way to ATL";
-      sms = `Volt Transportation: Hi ${c.first_name ?? "there"}, ${driverFirst} is on the way to ATL for your ${to12h(run.trip.time)} pickup. ` +
+      const there = waitsAtAtl(run.trip);
+      subject = there ? "Your Volt driver is at ATL" : "Your Volt driver is on the way to ATL";
+      sms = `Volt Transportation: Hi ${c.first_name ?? "there"}, ${driverFirst} is ${there ? "at" : "on the way to"} ATL for your ${to12h(run.trip.time)} pickup. ` +
         `See where the van is and your pickup spot: ${url}`;
     } else if (rider.terminal === terminal) {
       key = `atl_arrived:${run.trip.id}:${terminal}:${row.id}`;

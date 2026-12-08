@@ -109,7 +109,14 @@ function Progress({ d, pos, clockOffset }: { d: DerivedRun; pos: ReturnType<type
   return (
     <div className={`${card} p-4`}>
       <VanProgressBar position={pos} clockOffset={clockOffset} />
-      {d.stage === "not_started" && <p className="text-[#A1A1AA] text-xs mt-1">Leave Volt by {clockLabel(d.schedule.leaveVolt)}</p>}
+      {d.stage === "not_started" && !d.waitsAtAtl && <p className="text-[#A1A1AA] text-xs mt-1">Leave Volt by {clockLabel(d.schedule.leaveVolt)}</p>}
+      {d.merge && (
+        <p className="text-emerald-300 text-xs mt-1">
+          {d.merge.role === "dropoff"
+            ? `Merged trip: after drop-off, stay at ATL for the ${to12h(d.merge.otherTime)} pickup.`
+            : `Merged trip: same van as the ${to12h(d.merge.otherTime)} drop-off.${d.waitsAtAtl ? " Start when you're ready to pick up." : ""}`}
+        </p>
+      )}
     </div>
   );
 }
@@ -124,8 +131,8 @@ function StageView(p: RunScreenProps & { d: DerivedRun; onFinish: () => void }) 
     return (
       <div className={`${card} p-6 text-center space-y-2`}>
         <Check className="w-10 h-10 text-green-400 mx-auto" />
-        <p className="text-white font-semibold text-lg">Trip complete</p>
-        <p className="text-[#A1A1AA] text-sm">{boarded} rider{boarded === 1 ? "" : "s"} · back at Volt {clockLabel(d.completedAt!)}</p>
+        <p className="text-white font-semibold text-lg">{d.merge?.role === "dropoff" ? "Drop-off complete" : "Trip complete"}</p>
+        <p className="text-[#A1A1AA] text-sm">{boarded} rider{boarded === 1 ? "" : "s"} · {d.merge?.role === "dropoff" ? "done" : "back at Volt"} {clockLabel(d.completedAt!)}</p>
       </div>
     );
   }
@@ -154,7 +161,11 @@ function StageView(p: RunScreenProps & { d: DerivedRun; onFinish: () => void }) 
           else if (n.type === "arrive") p.onAction({ kind: "arrived_stop", terminal: n.terminal }, { undoable: true, label: n.label });
           else if (n.type === "stop_done") p.onAction({ kind: "stop_done", terminal: n.terminal }, { undoable: true, label: n.label });
           else if (n.type === "drop_off") p.onAction({ kind: "stop_done", terminal: n.terminal }, { undoable: true, label: n.label });
-          else if (n.type === "back_at_volt") p.onFinish();
+          else if (n.type === "back_at_volt") {
+            // A merged drop-off ends at ATL, so there's no end-of-trip van check yet.
+            if (d.merge?.role === "dropoff") p.onAction({ kind: "run_completed" }, { undoable: true, label: "Drop-off done" });
+            else p.onFinish();
+          }
         }}>
           {d.next.label}
         </button>

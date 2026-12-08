@@ -9,7 +9,7 @@ export function practiceRun(now: number): RunPayload {
     trip: {
       id: "practice", date: dep.slice(0, 10), time: new Date(dep).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour12: false, hour: "2-digit", minute: "2-digit" }),
       kind: "from_atl", routeName: "ATL Airport → Columbus (practice)", routeMinutes: 120, departureAt: dep,
-      status: "scheduled", isPrivate: false,
+      status: "scheduled", isPrivate: false, merge: null, mergeRunId: null,
     },
     vehicle: { id: "practice-van", name: "Van 2", plate: "PRACTICE", capacity: 8 },
     driver: { id: "practice-driver", name: "You", firstName: "You", photoUrl: null },

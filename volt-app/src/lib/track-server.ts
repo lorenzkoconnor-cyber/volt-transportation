@@ -90,7 +90,7 @@ export async function loadTrack(token: string): Promise<TrackPayload | null> {
   if (!leg) return null;
   const settings = await loadOpsSettings(sb);
 
-  const trip = tripOf({ trip: leg.tripRow });
+  const trip = { ...tripOf({ trip: leg.tripRow }), merge: leg.run?.trip.merge ?? null };
   const riders = leg.run?.riders ?? (await loadRiders(sb, [leg.tripId])).get(leg.tripId) ?? [];
   const events = leg.run?.events ?? [];
   const now = Date.now();

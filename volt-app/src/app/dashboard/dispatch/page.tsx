@@ -12,6 +12,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import MergeBar from "@/components/admin/MergeBar";
+import { countTrips, loadMerges, mergePartner, type TripMerge } from "@/lib/trip-merge";
+import { addDays } from "@/lib/calendar";
 import LiveBoard from "@/components/admin/LiveBoard";
 import { TripTime, HouseTag } from "@/components/admin/TripTags";
 import { loadHouseStops, type HouseStops } from "@/lib/house-stops";
@@ -53,6 +56,8 @@ export default function DispatchPage() {
   const [deleteTrip, setDeleteTrip] = useState<any>(null);
   const [deleteError, setDeleteError] = useState("");
   const [trips, setTrips] = useState<any[]>([]);
+  const [nearby, setNearby] = useState<any[]>([]);   // this day and the days either side, for merging
+  const [merges, setMerges] = useState<TripMerge[]>([]);
   const [house, setHouse] = useState<Record<string, HouseStops>>({});
   const [routes, setRoutes] = useState<any[]>([]);
   const [vehicles, setVehicles] = useState<any[]>([]);
@@ -83,7 +88,7 @@ export default function DispatchPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [tripsRes, routesRes, vehiclesRes, driversRes] = await Promise.all([
+    const [tripsRes, routesRes, vehiclesRes, driversRes, nearRes] = await Promise.all([
       sb.from("trips")
         .select(
           "id, route_id, departure_date, departure_time, total_capacity, seats_booked, status, notes, is_custom, is_private, " +
@@ -95,8 +100,14 @@ export default function DispatchPage() {
       sb.from("routes").select("id, name, origin_key").eq("is_active", true),
       sb.from("vehicles").select("id, name, capacity, status").eq("status", "active"),
       sb.from("drivers").select("id, first_name, last_name").eq("is_active", true),
+      sb.from("trips")
+        .select("id, departure_date, departure_time, seats_booked, status, route:routes(origin_key, duration_minutes), trip_vehicles(id, vehicle_id, driver_id)")
+        .gte("departure_date", addDays(date, -1)).lte("departure_date", addDays(date, 1))
+        .order("departure_date").order("departure_time"),
     ]);
     setTrips(tripsRes.data ?? []);
+    setNearby(nearRes.data ?? []);
+    setMerges(await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
     setHouse(await loadHouseStops(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
     setRoutes(routesRes.data ?? []);
     if (routesRes.data?.length && !addRouteId) setAddRouteId(routesRes.data[0].id);
@@ -110,8 +121,20 @@ export default function DispatchPage() {
 
   const visible = showEmpty ? trips : trips.filter((t) => t.seats_booked > 0 || (t.trip_vehicles ?? []).length > 0);
   const totalPassengers = trips.reduce((s, t) => s + t.seats_booked, 0);
-  const completedTrips = trips.filter((t) => t.status === "completed").length;
-  const bookedTrips = trips.filter((t) => t.seats_booked > 0).length;
+  // A merged pair is one trip, and it's only completed once both halves are.
+  const bookedTrips = countTrips(trips.filter((t) => t.seats_booked > 0).map((t) => t.id), merges);
+  const completedTrips = countTrips(trips.filter((t) => {
+    const other = nearby.find((x) => x.id === mergePartner(t.id, merges));
+    return t.seats_booked > 0 && t.status === "completed" && (!other || other.seats_booked === 0 || other.status === "completed");
+  }).map((t) => t.id), merges);
+
+  // The same van on a merged trip's other half, so one change covers both.
+  const partnerOf = (tripId: string) => nearby.find((x) => x.id === mergePartner(tripId, merges)) ?? null;
+  const partnerVan = (assignmentId: string) => {
+    const t = trips.find((x) => (x.trip_vehicles ?? []).some((a: any) => a.id === assignmentId));
+    const mine = t?.trip_vehicles.find((a: any) => a.id === assignmentId);
+    return mine ? (partnerOf(t.id)?.trip_vehicles ?? []).find((a: any) => a.vehicle_id === mine.vehicle_id) ?? null : null;
+  };
 
   const addTrip = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,13 +231,30 @@ export default function DispatchPage() {
       driver_id: assignDriverId || null,
     });
     if (err) setError(err.message.includes("duplicate") ? "That vehicle is already assigned to this trip." : err.message);
-    else { setAssignTrip(null); await load(); }
+    else {
+      // Merged and the other half has no van yet: it's the same van.
+      const other = partnerOf(assignTrip.id);
+      let otherErr: any = null;
+      if (other && !(other.trip_vehicles ?? []).length) {
+        ({ error: otherErr } = await sb.from("trip_vehicles").insert({ trip_id: other.id, vehicle_id: assignVehicleId, driver_id: assignDriverId || null }));
+      }
+      setAssignTrip(null);
+      await load();
+      if (otherErr) setError("Saved here, but not on the merged trip. Assign the van there too.");
+    }
     setBusy(false);
   };
 
   const removeAssignment = async (assignmentId: string) => {
     setBusy(true);
-    const { error: err } = await sb.from("trip_vehicles").delete().eq("id", assignmentId);
+    const ids = [assignmentId];
+    const twin = partnerVan(assignmentId);
+    if (twin) {
+      // Take it off the merged half too, unless the driver has already worked it.
+      const { data: ev, error: evErr } = await sb.from("trip_run_events").select("id").eq("trip_vehicle_id", twin.id).limit(1);
+      if (!evErr && !ev?.length) ids.push(twin.id);
+    }
+    const { error: err } = await sb.from("trip_vehicles").delete().in("id", ids);
     if (err) setError(err.message);
     else await load();
     setBusy(false);
@@ -222,7 +262,8 @@ export default function DispatchPage() {
 
   const changeAssignmentDriver = async (assignmentId: string, driverId: string) => {
     setBusy(true);
-    const { error: err } = await sb.from("trip_vehicles").update({ driver_id: driverId || null }).eq("id", assignmentId);
+    const { error: err } = await sb.from("trip_vehicles").update({ driver_id: driverId || null })
+      .in("id", [assignmentId, partnerVan(assignmentId)?.id].filter(Boolean));
     if (err) setError(err.message);
     else await load();
     setBusy(false);
@@ -308,7 +349,7 @@ export default function DispatchPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-3 flex-wrap">
-                        <TripTime trip={dep} className="text-white font-bold text-lg" subClassName="text-sm" />
+                        <TripTime trip={dep} merged={!!mergePartner(dep.id, merges)} className="text-white font-bold text-lg" subClassName="text-sm" />
                         <span className="text-[#A1A1AA] text-sm">{dep.route?.name}</span>
                         <HouseTag count={(house[dep.id]?.pickups ?? 0) + (house[dep.id]?.dropoffs ?? 0)} />
                         {dep.is_custom && (
@@ -379,6 +420,8 @@ export default function DispatchPage() {
                     )}
                   </div>
                 </div>
+
+                <MergeBar trip={dep} nearby={nearby} merges={merges} canMerge={canAssign && date >= localDateString()} onChanged={load} />
 
                 {/* Vehicle assignments */}
                 {assignments.length > 0 ? (

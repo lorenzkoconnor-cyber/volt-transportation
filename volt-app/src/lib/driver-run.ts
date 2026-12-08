@@ -12,6 +12,8 @@
 // so the page never claims "arrived" on its own.
 // ──────────────────────────────────────────────────────────────────────────────
 
+import { STRAIGHT_THROUGH_MINUTES } from "./trip-merge.ts";
+
 export const TERMINALS = ["Domestic – South", "Domestic – North", "International (Concourse F)"] as const;
 export const UNKNOWN_TERMINAL = "Terminal not given";
 
@@ -98,6 +100,19 @@ export interface RunTrip {
   kind: RunKind;
   departureAt: string;   // ISO — when the van leaves its ORIGIN (ATL for from_atl)
   routeMinutes: number;
+  /** Merged trip: this van drops off at ATL, then picks up there (src/lib/trip-merge.ts). */
+  merge?: RunMerge | null;
+}
+
+export interface RunMerge {
+  role: "dropoff" | "pickup";
+  waitMinutes: number;      // at ATL, between the two
+  otherTime: string;        // the other half's "HH:MM"
+}
+
+/** A merged pickup whose van sits at ATL first, rather than arriving straight from Columbus. */
+export function waitsAtAtl(trip: Pick<RunTrip, "merge">): boolean {
+  return trip.merge?.role === "pickup" && trip.merge.waitMinutes > STRAIGHT_THROUGH_MINUTES;
 }
 
 export interface RunSettings {
@@ -155,7 +170,7 @@ export function runSchedule(trip: RunTrip): RunSchedule {
   const dep = ms(trip.departureAt);
   const r = trip.routeMinutes * MIN;
   return trip.kind === "from_atl"
-    ? { leaveVolt: iso(dep - r), atAtl: iso(dep), backAtVolt: iso(dep + r) }
+    ? { leaveVolt: waitsAtAtl(trip) ? iso(dep) : iso(dep - r), atAtl: iso(dep), backAtVolt: iso(dep + r) }
     : { leaveVolt: iso(dep), atAtl: iso(dep + r), backAtVolt: iso(dep + 2 * r) };
 }
 
@@ -205,6 +220,8 @@ export type NextAction =
 
 export interface DerivedRun {
   kind: RunKind;
+  merge: RunMerge | null;
+  waitsAtAtl: boolean;
   schedule: RunSchedule;
   stage: Stage;
   stops: Stop[];
@@ -273,7 +290,7 @@ export function deriveRun(trip: RunTrip, riders: RunRider[], events: RunEvent[],
   let next: NextAction;
   if (stage === "completed") next = { type: "none", label: "Trip complete" };
   else if (stage === "not_started") {
-    next = { type: "leave_volt", label: trip.kind === "from_atl" ? "On the way to ATL" : "Leaving Volt" };
+    next = { type: "leave_volt", label: waitsAtAtl(trip) ? "Start ATL pickup" : trip.kind === "from_atl" ? "On the way to ATL" : "Leaving Volt" };
   } else if (stage === "at_stop" && currentStop) {
     next = nextStop
       ? { type: "stop_done", terminal: currentStop.terminal, label: `Done, go to ${terminalShort(nextStop.terminal)}` }
@@ -282,7 +299,8 @@ export function deriveRun(trip: RunTrip, riders: RunRider[], events: RunEvent[],
     next = trip.kind === "from_atl"
       ? { type: "arrive", terminal: nextStop.terminal, label: `Arrived at ${terminalShort(nextStop.terminal)}` }
       : { type: "drop_off", terminal: nextStop.terminal, label: `Dropped off at ${terminalShort(nextStop.terminal)}` };
-  } else next = { type: "back_at_volt", label: "Back at Volt" };
+  } else if (trip.merge?.role === "dropoff") next = { type: "back_at_volt", label: `Done, next is the ${to12h(trip.merge.otherTime)} pickup` };
+  else next = { type: "back_at_volt", label: "Back at Volt" };
 
   // Waiting at the curb.
   let waitedMinutes: number | null = null;
@@ -298,7 +316,7 @@ export function deriveRun(trip: RunTrip, riders: RunRider[], events: RunEvent[],
   }
 
   return {
-    kind: trip.kind, schedule, stage, stops, currentStop, nextStop, leftVoltAt, completedAt, lastDoneAt,
+    kind: trip.kind, merge: trip.merge ?? null, waitsAtAtl: waitsAtAtl(trip), schedule, stage, stops, currentStop, nextStop, leftVoltAt, completedAt, lastDoneAt,
     next, waitedMinutes, noShowAllowed, overWait, spotNotes,
   };
 }
@@ -347,6 +365,19 @@ export interface Position {
 export function estimatePosition(d: DerivedRun, routeMinutes: number, now: number): Position {
   const r = routeMinutes * MIN;
   const win = (target: number, label: string) => ({ label, from: iso(target - 5 * MIN), to: iso(target + 15 * MIN) });
+
+  // Merged drop-off, all done: the van stays at ATL for its pickup.
+  if (d.merge?.role === "dropoff" && (d.stage === "completed" || (d.stage === "heading_home" && d.lastDoneAt))) {
+    return { fromColumbus: 1, towardAtl: true, estimated: false, label: "At ATL", headline: `Staying for the ${to12h(d.merge.otherTime)} pickup`, eta: null };
+  }
+  // Merged pickup whose van waits at ATL: it never drives out for this one.
+  if (d.waitsAtAtl && (d.stage === "not_started" || (d.stage === "driving" && !d.lastDoneAt))) {
+    return {
+      fromColumbus: 1, towardAtl: true, estimated: false,
+      label: "ATL", headline: d.stage === "not_started" ? "Your van will be waiting at ATL" : "Your van is at the airport",
+      eta: win(Math.max(now, ms(d.schedule.atAtl)), "ATL"),
+    };
+  }
 
   switch (d.stage) {
     case "not_started":
@@ -408,6 +439,7 @@ export function etaForStop(d: DerivedRun, terminal: string, routeMinutes: number
   let t: number;
   let at: string | null = null; // terminal the van is at / just left
   if (d.stage === "not_started") t = ms(d.schedule.atAtl);
+  else if (d.waitsAtAtl && d.stage === "driving" && !d.lastDoneAt) t = Math.max(now, ms(d.schedule.atAtl));
   else if (d.stage === "at_stop" && d.currentStop) {
     t = Math.max(now, ms(d.currentStop.arrivedAt!) + DWELL_MINUTES * MIN);
     at = d.currentStop.terminal;
@@ -440,12 +472,14 @@ export interface RunIssue {
 export function runIssues(d: DerivedRun, riders: RunRider[], routeMinutes: number, now: number): RunIssue[] {
   const out: RunIssue[] = [];
   if (d.stage === "not_started" && now > ms(d.schedule.leaveVolt) + 10 * MIN && riders.some((r) => !r.noShow)) {
-    out.push({ key: "late_start", level: "alert", text: `Hasn't left Volt (due ${clockLabel(d.schedule.leaveVolt)})` });
+    out.push({ key: "late_start", level: "alert", text: d.waitsAtAtl ? `Hasn't started the ${clockLabel(d.schedule.atAtl)} ATL pickup` : `Hasn't left Volt (due ${clockLabel(d.schedule.leaveVolt)})` });
   }
-  if (d.stage === "driving" && !d.lastDoneAt && d.leftVoltAt && now > ms(d.leftVoltAt) + (routeMinutes + 15) * MIN) {
+  if (d.stage === "driving" && !d.lastDoneAt && d.leftVoltAt && now > (d.waitsAtAtl ? ms(d.schedule.atAtl) + 15 * MIN
+    // A merged van drops its riders off first.
+    : ms(d.leftVoltAt) + (routeMinutes + (d.merge?.role === "pickup" ? 45 : 15)) * MIN)) {
     out.push({ key: "overdue_atl", level: "alert", text: "Should be at ATL by now, no arrival logged" });
   }
-  if (d.stage === "heading_home" && d.lastDoneAt && now > ms(d.lastDoneAt) + (routeMinutes + 30) * MIN) {
+  if (d.stage === "heading_home" && d.merge?.role !== "dropoff" && d.lastDoneAt && now > ms(d.lastDoneAt) + (routeMinutes + 30) * MIN) {
     out.push({ key: "overdue_home", level: "heads_up", text: "Should be back at Volt by now" });
   }
   if (d.overWait && d.currentStop) {

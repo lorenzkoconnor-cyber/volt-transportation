@@ -28,9 +28,9 @@ export const TEAM: TeamMember[] = [
   {
     slug: "william",
     name: "William",
-    title: "Owner",
+    title: "Founder",
     email: "william@contactvolt.com",
-    photo: { src: "/images/team/william.webp", alt: "William, owner of Volt Transportation, at the Volt office entrance" },
+    photo: { src: "/images/team/william.webp", alt: "William, founder of Volt Transportation, at the Volt office entrance" },
     bio: [
       "William founded Volt Transportation to give Columbus travelers a better way to reach Atlanta's airport: on time, in comfort, and without the stress of the drive.",
       "He oversees the fleet, the drivers and the standard of service on every trip.",
@@ -45,11 +45,11 @@ export const TEAM: TeamMember[] = [
   {
     slug: "gary",
     name: "Gary",
-    title: "Co-Owner",
+    title: "Founder",
     email: "gary@contactvolt.com",
-    photo: { src: "/images/team/gary.webp", alt: "Gary, co-owner of Volt Transportation, in front of a Volt van" },
+    photo: { src: "/images/team/gary.webp", alt: "Gary, founder of Volt Transportation, in front of a Volt van" },
     bio: [
-      "Gary co-owns Volt Transportation and helps steer the company's growth across Columbus and the Chattahoochee Valley.",
+      "Gary is a founder of Volt Transportation and helps steer the company's growth across Columbus and the Chattahoochee Valley.",
       "He works behind the scenes to keep every ride safe, reliable and worth recommending.",
     ],
     askMeAbout: ["Business and community partnerships", "Military and Fort Moore travel"],

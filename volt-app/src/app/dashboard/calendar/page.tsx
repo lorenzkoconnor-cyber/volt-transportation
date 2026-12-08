@@ -13,7 +13,8 @@ import {
   type CalendarItem, type TripItem, type StaffItem,
 } from "@/lib/calendar";
 import { CalendarEventModal } from "@/components/admin/CalendarEventModal";
-import { HouseTag, SpecialRequestTag } from "@/components/admin/TripTags";
+import { loadMerges } from "@/lib/trip-merge";
+import { HouseTag, MergedTag, SpecialRequestTag } from "@/components/admin/TripTags";
 import { houseStopsForTrip, loadHouseStops, loadSpecialRequests, type HouseStops } from "@/lib/house-stops";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,6 +71,7 @@ export default function CalendarPage() {
   // House (door-to-door) stops per trip id.
   const [house, setHouse] = useState<Record<string, HouseStops>>({});
   const houseCount = (id: string) => (house[id]?.pickups ?? 0) + (house[id]?.dropoffs ?? 0);
+  const [merged, setMerged] = useState<Set<string>>(new Set());   // trips that are half of a merge
   const [requests, setRequests] = useState<Record<string, number>>({});
   const requestCount = (id: string) => requests[id] ?? 0;
   const [loading, setLoading] = useState(true);
@@ -105,8 +107,17 @@ export default function CalendarPage() {
       setError((tripsRes.error ?? eventsRes.error).message);
     } else {
       setError("");
+      const merges = await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id));
+      const tripItems: TripItem[] = (tripsRes.data ?? []).map((t: any) => tripItem(t, settings.schedule.toAtl.durationMinutes));
+      // A merged pickup's van left Volt with its drop-off.
+      for (const m of merges) {
+        const drop = tripItems.find((t) => t.id === m.dropoff_trip_id);
+        const pick = tripItems.find((t) => t.id === m.pickup_trip_id);
+        if (drop && pick) pick.leaveVolt = drop.leaveVolt;
+      }
+      setMerged(new Set(merges.flatMap((m) => [m.dropoff_trip_id, m.pickup_trip_id])));
       setItems([
-        ...(tripsRes.data ?? []).map((t: any) => tripItem(t, settings.schedule.toAtl.durationMinutes)),
+        ...tripItems,
         ...(eventsRes.data ?? []).map(staffItem),
       ]);
       const tripIds = (tripsRes.data ?? []).map((t: any) => t.id);
@@ -284,6 +295,7 @@ export default function CalendarPage() {
                             <div className={`text-[11px] leading-snug mt-0.5 ${s.sub}`}>
                               {it.passengers} passenger{it.passengers !== 1 ? "s" : ""}
                             </div>
+                            {merged.has(it.id) && <div className="text-[11px] font-semibold mt-0.5">🔗 Merged</div>}
                             {houseCount(it.id) > 0 && <HouseTag count={houseCount(it.id)} solid className="mt-1" />}
                             {requestCount(it.id) > 0 && <SpecialRequestTag count={requestCount(it.id)} solid className="mt-1" />}
                           </>
@@ -367,7 +379,7 @@ export default function CalendarPage() {
             {dayItems.map((it) =>
               it.type === "staff"
                 ? <StaffRow key={it.id} item={it} canEdit={canEdit} onEdit={() => setModal({ event: it, date: it.date })} />
-                : <TripRow key={it.id} item={it} houseStops={houseCount(it.id)} requests={requestCount(it.id)} open={expanded === it.id} canOpenBookings={canOpenBookings}
+                : <TripRow key={it.id} item={it} merged={merged.has(it.id)} houseStops={houseCount(it.id)} requests={requestCount(it.id)} open={expanded === it.id} canOpenBookings={canOpenBookings}
                     onToggle={() => setExpanded(expanded === it.id ? null : it.id)} />
             )}
           </div>
@@ -412,8 +424,8 @@ function StaffRow({ item, canEdit, onEdit }: { item: StaffItem; canEdit: boolean
   );
 }
 
-function TripRow({ item, houseStops, requests, open, onToggle, canOpenBookings }: {
-  item: TripItem; houseStops: number; requests: number; open: boolean; onToggle: () => void; canOpenBookings: boolean;
+function TripRow({ item, merged, houseStops, requests, open, onToggle, canOpenBookings }: {
+  item: TripItem; merged: boolean; houseStops: number; requests: number; open: boolean; onToggle: () => void; canOpenBookings: boolean;
 }) {
   const isPickup = item.type === "pickup";
   const Icon = isPickup ? Plane : Truck;
@@ -439,8 +451,9 @@ function TripRow({ item, houseStops, requests, open, onToggle, canOpenBookings }
           <div className="text-[#A1A1AA] text-xs mt-0.5">
             {item.passengers}/{item.capacity} passengers · {vanLine(item)}
           </div>
-          {(houseStops > 0 || requests > 0) && (
+          {(merged || houseStops > 0 || requests > 0) && (
             <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {merged && <MergedTag />}
               {houseStops > 0 && <HouseTag count={houseStops} />}
               {requests > 0 && <SpecialRequestTag count={requests} />}
             </div>

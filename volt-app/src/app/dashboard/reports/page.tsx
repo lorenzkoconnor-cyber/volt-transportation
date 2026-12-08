@@ -1,5 +1,6 @@
 "use client";
 
+import { countTrips, loadMerges, type TripMerge } from "@/lib/trip-merge";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatCents, formatDateShort, localDateString } from "@/lib/format";
@@ -34,6 +35,7 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [reservations, setReservations] = useState<any[]>([]);
   const [trips, setTrips] = useState<any[]>([]);
+  const [merges, setMerges] = useState<TripMerge[]>([]);
   const [milRows, setMilRows] = useState<any[]>([]);
   const [milLoading, setMilLoading] = useState(true);
 
@@ -105,6 +107,7 @@ export default function ReportsPage() {
       ]);
       setReservations(resvRes.data ?? []);
       setTrips(tripsRes.data ?? []);
+      setMerges(await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
       setLoading(false);
     };
     load();
@@ -126,7 +129,7 @@ export default function ReportsPage() {
     });
     const daily = [...dayMap.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, v]) => ({ date, revenue: v.revenue, tips: v.tips, door: v.door, passengers: v.passengers, trips: v.tripIds.size }));
+      .map(([date, v]) => ({ date, revenue: v.revenue, tips: v.tips, door: v.door, passengers: v.passengers, trips: countTrips(v.tripIds, merges) }));
 
     // Group trips by route
     const routeMap = new Map<string, { name: string; trips: number; passengers: number; capacity: number; revenue: number }>();
@@ -155,7 +158,7 @@ export default function ReportsPage() {
     };
 
     return { daily, routeStats, totals };
-  }, [reservations, trips]);
+  }, [reservations, trips, merges]);
 
   const exportCsv = () => {
     const header = "Date,Trips,Passengers,Revenue (USD),Tips (USD),Door Service (USD)";
@@ -286,7 +289,7 @@ export default function ReportsPage() {
                 <div key={r.name} className="grid grid-cols-2 sm:grid-cols-5 gap-4 px-4 sm:px-6 py-5 items-center">
                   <div className="col-span-2">
                     <div className="text-white font-semibold text-sm">{r.name}</div>
-                    <div className="text-[#A1A1AA] text-xs mt-0.5">{r.trips} booked trip{r.trips !== 1 ? "s" : ""} in period</div>
+                    <div className="text-[#A1A1AA] text-xs mt-0.5">{r.trips} booked departure{r.trips !== 1 ? "s" : ""} in period</div>
                   </div>
                   <div className="text-center">
                     <div className="text-white font-bold">{r.passengers}</div>

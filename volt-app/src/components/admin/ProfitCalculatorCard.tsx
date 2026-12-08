@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/context/AuthContext";
 import { formatCents, formatDateShort, localDateString } from "@/lib/format";
+import { countTrips, loadMerges, mergedPairs } from "@/lib/trip-merge";
 import { snapshotPricing } from "@/lib/settings";
 import { Calculator, Loader2, Plus, RotateCcw, Save, Trash2, FlaskConical } from "lucide-react";
 
@@ -41,7 +42,7 @@ interface CustomLine { id: string; label: string; amount: string }
 interface CostForm {
   fixed: Record<FixedKey, string>;
   custom: CustomLine[];
-  fuelPerTrip: string;   // dollars, per van per one-way trip
+  fuelPerVanTrip: string;   // dollars per van trip (there and back). Replaced the old one-way fuelPerTrip on 2026-12-08.
   cardPercent: string;   // e.g. 2.9
   cardFlat: string;      // dollars per card payment, e.g. 0.30
 }
@@ -49,7 +50,7 @@ interface CostForm {
 const DEFAULT_FORM: CostForm = {
   fixed: Object.fromEntries(FIXED_FIELDS.map((f) => [f.key, ""])) as Record<FixedKey, string>,
   custom: [],
-  fuelPerTrip: "25",
+  fuelPerVanTrip: "50",
   cardPercent: "2.9",
   cardFlat: "0.30",
 };
@@ -69,7 +70,7 @@ function formFromJson(j: any): CostForm {
     custom: Array.isArray(j?.custom)
       ? j.custom.map((c: any, i: number) => ({ id: `c${i}-${Date.now()}`, label: String(c.label ?? ""), amount: str(c.amount) }))
       : [],
-    fuelPerTrip: j?.fuelPerTrip === undefined ? DEFAULT_FORM.fuelPerTrip : str(j.fuelPerTrip),
+    fuelPerVanTrip: j?.fuelPerVanTrip === undefined ? DEFAULT_FORM.fuelPerVanTrip : str(j.fuelPerVanTrip),
     cardPercent: j?.cardPercent === undefined ? DEFAULT_FORM.cardPercent : str(j.cardPercent),
     cardFlat: j?.cardFlat === undefined ? DEFAULT_FORM.cardFlat : str(j.cardFlat),
   };
@@ -79,7 +80,7 @@ function jsonFromForm(f: CostForm) {
   return {
     fixed: Object.fromEntries(FIXED_FIELDS.map((x) => [x.key, num(f.fixed[x.key])])),
     custom: f.custom.filter((c) => c.label.trim() || num(c.amount)).map((c) => ({ label: c.label.trim(), amount: num(c.amount) })),
-    fuelPerTrip: num(f.fuelPerTrip),
+    fuelPerVanTrip: num(f.fuelPerVanTrip),
     cardPercent: num(f.cardPercent),
     cardFlat: num(f.cardFlat),
   };
@@ -139,7 +140,7 @@ function calc(i: Inputs, f: CostForm, months: number) {
   const pct = num(f.cardPercent) / 100;
   const flatCents = num(f.cardFlat) * 100;
   const feeCents = Math.round(i.revenueCents * i.cardShare * pct + i.bookings * i.cardPaymentsPerBooking * flatCents);
-  const fuelCents = Math.round(i.vanTrips * num(f.fuelPerTrip) * 100);
+  const fuelCents = Math.round(i.vanTrips * num(f.fuelPerVanTrip) * 100);
   const expenseCents = fixedCents + feeCents + fuelCents + i.donationCents;
   const profitCents = i.revenueCents - expenseCents;
 
@@ -260,11 +261,13 @@ export default function ProfitCalculatorCard() {
       }
       r.revenueCents = r.grossCents - r.tipCents - r.refundCents;
       const tripIds: string[] = (tripsRes.data ?? []).map((t: any) => t.id);
-      r.trips = tripIds.length;
+      const merges = await loadMerges(sb, tripIds);
+      r.trips = countTrips(tripIds, merges);
       const vansPerTrip = new Map<string, number>();
       for (const v of vansRes.data ?? []) vansPerTrip.set(v.trip_id, (vansPerTrip.get(v.trip_id) ?? 0) + 1);
+      // A merged drop-off + pickup is one van trip.
       // A trip with no van assigned yet still counts as one van trip.
-      r.vanTrips = tripIds.reduce((s, id) => s + Math.max(1, vansPerTrip.get(id) ?? 0), 0);
+      r.vanTrips = tripIds.reduce((s, id) => s + Math.max(1, vansPerTrip.get(id) ?? 0), 0) - mergedPairs(tripIds, merges);
       setReal(r);
       setLoading(false);
     })();
@@ -347,7 +350,7 @@ export default function ProfitCalculatorCard() {
   const profitTone = (v: number | null) => (v === null ? "text-white" : v >= 0 ? "text-green-400" : "text-red-400");
   const rows: Row[] = realResult && ifResult && real && scenario ? [
     { label: "Riders", real: String(real.riders), what: String(scenario.riders), sub: `${real.customers} customers · ${real.bookings} bookings` },
-    { label: "Van trips (one way)", real: String(real.vanTrips), what: String(scenario.vanTrips) },
+    { label: "Van trips", real: String(real.vanTrips), what: String(scenario.vanTrips) },
     { label: "Avg paid per rider", real: moneyExact(base!.avgFareCents), what: moneyExact(scenario.riders > 0 ? scenario.revenueCents / scenario.riders : 0) },
     { label: "Revenue", real: money(real.revenueCents), what: money(scenario.revenueCents), strong: true,
       sub: `Tips (${money(real.tipCents)}) go to drivers and are left out${real.refundCents ? ` · refunds ${money(real.refundCents)} taken off` : ""}` },
@@ -429,8 +432,8 @@ export default function ProfitCalculatorCard() {
           <div className="space-y-2.5">
             <h3 className="text-white font-semibold text-sm">Per trip &amp; per payment</h3>
             <label className="grid grid-cols-[1fr_8.5rem] items-center gap-3">
-              <span className="text-[#D4D4D8] text-sm">Fuel per van, per one-way trip<span className="block text-[#71717A] text-xs">$50 round trip = $25</span></span>
-              <DollarInput value={form.fuelPerTrip} onChange={(v) => setForm((f) => ({ ...f, fuelPerTrip: v }))} />
+              <span className="text-[#D4D4D8] text-sm">Fuel per van trip<span className="block text-[#71717A] text-xs">There and back. A merged drop-off + pickup is 1 trip.</span></span>
+              <DollarInput value={form.fuelPerVanTrip} onChange={(v) => setForm((f) => ({ ...f, fuelPerVanTrip: v }))} />
             </label>
             <label className="grid grid-cols-[1fr_8.5rem] items-center gap-3">
               <span className="text-[#D4D4D8] text-sm">Card processing rate</span>
