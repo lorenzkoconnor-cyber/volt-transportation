@@ -10,12 +10,14 @@ import {
   addDays, easternNow, formatMinutes, isOvernight, shiftMinutes, summarizeHours, summarizeWeek,
   validateShift, weekDays, weekStart, type Shift, type ShiftKind,
 } from "@/lib/schedule";
+import { availabilityOn, windowText, type DayChange, type WeeklyWindow } from "@/lib/availability";
 import StatCard from "@/components/admin/StatCard";
+import AvailabilityEditor from "@/components/admin/AvailabilityEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  AlertCircle, CalendarClock, ChevronLeft, ChevronRight, Clock, Copy, DollarSign, Hourglass,
+  AlertCircle, CalendarCheck, CalendarClock, ChevronLeft, ChevronRight, Clock, Copy, DollarSign, Hourglass,
   Loader2, Plus, Timer, Trash2, X,
 } from "lucide-react";
 
@@ -69,6 +71,9 @@ export default function SchedulePage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rateEdit, setRateEdit] = useState<{ id: string; value: string } | null>(null);
   const [now, setNow] = useState(() => easternNow());
+  const [availWeekly, setAvailWeekly] = useState<WeeklyWindow[]>([]);
+  const [availDays, setAvailDays] = useState<DayChange[]>([]);
+  const [availFor, setAvailFor] = useState<string | null>(null);   // employee whose availability is open
 
   const days = useMemo(() => weekDays(monday), [monday]);
   const sunday = days[6];
@@ -79,6 +84,28 @@ export default function SchedulePage() {
     const t = setInterval(() => setNow(easternNow()), 60_000);
     return () => clearInterval(t);
   }, []);
+
+  // Availability (migration 045) — shown faintly in the week so shifts fit around it.
+  const loadAvailability = useCallback(async () => {
+    const [w, d] = await Promise.all([
+      sb.from("employee_availability").select("employee_id, weekday, start_time, end_time"),
+      sb.from("employee_availability_days").select("employee_id, avail_date, kind, start_time, end_time")
+        .gte("avail_date", days[0]).lte("avail_date", days[6]),
+    ]);
+    setAvailWeekly(w.data ?? []);
+    setAvailDays(d.data ?? []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
+
+  useEffect(() => { loadAvailability(); }, [loadAvailability]); // eslint-disable-line react-hooks/set-state-in-effect
+
+  const availLabel = (employeeId: string, date: string): { text: string; off: boolean } | null => {
+    if (!availWeekly.some((w) => w.employee_id === employeeId) && !availDays.some((d) => d.employee_id === employeeId)) return null;
+    const a = availabilityOn(employeeId, date, availWeekly, availDays);
+    if (a.source === "off") return { text: "Day off", off: true };
+    if (!a.windows.length) return { text: "Unavailable", off: true };
+    return { text: a.windows.map(windowText).join(", ") + (a.source === "changed" ? "*" : ""), off: false };
+  };
 
   const load = useCallback(async () => {
     if (!role) return;
@@ -269,6 +296,10 @@ export default function SchedulePage() {
       </div>
       {isAdmin && (
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setAvailFor(rows[0]?.id ?? null)} disabled={!rows.length}
+            className="border-white/15 text-white hover:bg-white/5 text-sm">
+            <CalendarCheck className="w-4 h-4 mr-1.5" /> Availability
+          </Button>
           <Button variant="outline" onClick={copyLastWeek} disabled={copying || loading}
             className="border-white/15 text-white hover:bg-white/5 text-sm">
             {copying ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Copy className="w-4 h-4 mr-1.5" />}
@@ -341,19 +372,36 @@ export default function SchedulePage() {
                   <span className={d === today ? "text-[#FCC300] font-semibold" : "text-white font-medium"}>{formatDateLong(d).split(",").slice(0, 2).join(",")}</span>
                   {d === today && <span className="ml-2 text-[10px] uppercase tracking-wide text-[#FCC300]">Today</span>}
                 </div>
-                <div className="flex-1 flex flex-wrap gap-2">
+                <div className="flex-1 flex flex-wrap items-center gap-2">
+                  {employee && availLabel(employee.id, d) && (
+                    <span className={`text-xs ${availLabel(employee.id, d)!.off ? "text-[#A1A1AA]/60" : "text-green-400/80"}`}>
+                      Available: {availLabel(employee.id, d)!.text}
+                    </span>
+                  )}
                   {list.length ? list.map((s) => (
                     <div key={s.id} className={`rounded-lg px-3 py-1.5 text-sm border ${s.kind === "worked" ? "bg-green-500/10 border-green-500/30 text-green-300" : "bg-[#FCC300]/8 border-dashed border-[#FCC300]/35 text-[#FCC300]"}`}>
                       {formatTime12h(s.start_time)} – {formatTime12h(s.end_time)}{isOvernight(s) ? " (next day)" : ""}
                       <span className="opacity-70"> · {s.kind === "worked" ? "worked" : "scheduled"} {formatMinutes(shiftMinutes(s))}</span>
                       {s.notes && <div className="text-xs opacity-70">{s.notes}</div>}
                     </div>
-                  )) : <span className="text-[#A1A1AA] text-sm">Off</span>}
+                  )) : <span className="text-[#A1A1AA] text-sm">No shift</span>}
                 </div>
               </div>
             );
           })}
         </div>
+        {employee && (
+          <div className="glass rounded-2xl p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <CalendarCheck className="w-4 h-4 text-[#FCC300]" />
+              <h2 className="text-white font-semibold">My availability</h2>
+            </div>
+            <p className="text-[#A1A1AA] text-xs mb-4">
+              When you can work. Managers and the office use this to pick drivers for runs. Keep it up to date.
+            </p>
+            <AvailabilityEditor employeeId={employee.id} editorId={employee.id} today={today} onChanged={loadAvailability} />
+          </div>
+        )}
       </div>
     );
   }
@@ -380,6 +428,7 @@ export default function SchedulePage() {
         <div className="flex items-center gap-4 text-xs text-[#A1A1AA]">
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded border border-dashed border-[#FCC300]/60 bg-[#FCC300]/10" />Scheduled</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded border border-green-500/40 bg-green-500/20" />Worked</span>
+          <span className="text-green-400/70">Avail = free to work · * changed that day</span>
         </div>
       </div>
 
@@ -402,10 +451,23 @@ export default function SchedulePage() {
                 <td className="px-4 py-3">
                   <div className="text-white font-medium">{r.first_name} {r.last_name}</div>
                   <div className="text-[#A1A1AA] text-xs">{ROLE_LABEL[r.role] ?? r.role}{r.is_active ? "" : " · inactive"}</div>
+                  <button type="button" onClick={() => setAvailFor(r.id)}
+                    className="mt-1 text-[11px] text-[#FCC300]/80 hover:text-[#FCC300] hover:underline">
+                    Availability
+                  </button>
                 </td>
                 {days.map((d) => (
                   <td key={d} className={`px-1.5 py-2 group ${d === today ? "bg-[#FCC300]/4" : ""}`}>
                     <div className="space-y-1 min-h-[44px]">
+                      {(() => {
+                        const a = availLabel(r.id, d);
+                        return a && (
+                          <div className={`px-1 text-[10px] leading-tight whitespace-nowrap ${a.off ? "text-[#A1A1AA]/50" : "text-green-400/70"}`}
+                            title={a.text.endsWith("*") ? "Changed for this day" : "Weekly availability"}>
+                            {a.off ? a.text : `Avail ${a.text}`}
+                          </div>
+                        );
+                      })()}
                       {shifts.filter((s) => s.employee_id === r.id && s.shift_date === d).map(chip)}
                       <button type="button" onClick={() => openNew(r.id, d, d < today ? "worked" : "scheduled")}
                         aria-label={`Add shift for ${r.first_name} on ${formatDateShort(d)}`}
@@ -490,6 +552,23 @@ export default function SchedulePage() {
           Still to work = scheduled time that hasn&apos;t happened yet. Overtime is worked time past 40h in the Mon–Sun week{showPay ? ", estimated at 1.5× the hourly rate" : ""}. Pay is an estimate before taxes.
         </p>
       </div>
+
+      {/* Availability */}
+      {availFor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setAvailFor(null)} />
+          <div className="relative w-full max-w-lg glass rounded-2xl p-7 border border-white/10 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-white font-bold text-lg">Availability</h2>
+              <button onClick={() => setAvailFor(null)} className="text-[#A1A1AA] hover:text-white" aria-label="Close">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-[#A1A1AA] text-xs mb-5">Dispatch lists the drivers whose hours cover a whole run. Staff still pick who drives.</p>
+            <AvailabilityEditor employeeId={availFor} employees={rows} editorId={employee?.id ?? null} today={today} onChanged={loadAvailability} />
+          </div>
+        </div>
+      )}
 
       {/* Add / edit shift */}
       {form && (

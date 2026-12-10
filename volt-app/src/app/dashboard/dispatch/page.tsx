@@ -18,6 +18,10 @@ import { addDays } from "@/lib/calendar";
 import LiveBoard from "@/components/admin/LiveBoard";
 import { TripTime, HouseTag } from "@/components/admin/TripTags";
 import { loadHouseStops, type HouseStops } from "@/lib/house-stops";
+import {
+  driverOptions, joinRuns, runWindow, type DayChange, type DriverOption, type OtherRun, type RunWindow, type WeeklyWindow,
+} from "@/lib/availability";
+import { DriverList, DriverSelect } from "@/components/admin/DriverPicker";
 
 const HALF_HOUR = /^([01]\d|2[0-3]):(00|30)$/;
 
@@ -62,6 +66,9 @@ export default function DispatchPage() {
   const [routes, setRoutes] = useState<any[]>([]);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
+  const [availWeekly, setAvailWeekly] = useState<WeeklyWindow[]>([]);
+  const [availDays, setAvailDays] = useState<DayChange[]>([]);
+  const [maxShiftHours, setMaxShiftHours] = useState(10);
   const [loading, setLoading] = useState(true);
   const [showEmpty, setShowEmpty] = useState(false);
   const [error, setError] = useState("");
@@ -88,7 +95,7 @@ export default function DispatchPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [tripsRes, routesRes, vehiclesRes, driversRes, nearRes] = await Promise.all([
+    const [tripsRes, routesRes, vehiclesRes, driversRes, nearRes, weeklyRes, daysRes, settingsRes] = await Promise.all([
       sb.from("trips")
         .select(
           "id, route_id, departure_date, departure_time, total_capacity, seats_booked, status, notes, is_custom, is_private, " +
@@ -99,11 +106,16 @@ export default function DispatchPage() {
         .order("departure_time"),
       sb.from("routes").select("id, name, origin_key").eq("is_active", true),
       sb.from("vehicles").select("id, name, capacity, status").eq("status", "active"),
-      sb.from("drivers").select("id, first_name, last_name").eq("is_active", true),
+      sb.from("drivers").select("id, first_name, last_name, employee_id").eq("is_active", true),
       sb.from("trips")
         .select("id, departure_date, departure_time, seats_booked, status, route:routes(origin_key, duration_minutes), trip_vehicles(id, vehicle_id, driver_id)")
         .gte("departure_date", addDays(date, -1)).lte("departure_date", addDays(date, 1))
         .order("departure_date").order("departure_time"),
+      // Who can drive (migration 045). Missing tables just mean nobody shows as available.
+      sb.from("employee_availability").select("employee_id, weekday, start_time, end_time"),
+      sb.from("employee_availability_days").select("employee_id, avail_date, kind, start_time, end_time")
+        .gte("avail_date", addDays(date, -2)).lte("avail_date", addDays(date, 2)),
+      sb.from("booking_settings").select("driver_max_shift_hours").maybeSingle(),
     ]);
     setTrips(tripsRes.data ?? []);
     setNearby(nearRes.data ?? []);
@@ -113,6 +125,9 @@ export default function DispatchPage() {
     if (routesRes.data?.length && !addRouteId) setAddRouteId(routesRes.data[0].id);
     setVehicles(vehiclesRes.data ?? []);
     setDrivers(driversRes.data ?? []);
+    setAvailWeekly(weeklyRes.data ?? []);
+    setAvailDays(daysRes.data ?? []);
+    setMaxShiftHours(settingsRes.data?.driver_max_shift_hours ?? 10);
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
@@ -134,6 +149,29 @@ export default function DispatchPage() {
     const t = trips.find((x) => (x.trip_vehicles ?? []).some((a: any) => a.id === assignmentId));
     const mine = t?.trip_vehicles.find((a: any) => a.id === assignmentId);
     return mine ? (partnerOf(t.id)?.trip_vehicles ?? []).find((a: any) => a.vehicle_id === mine.vehicle_id) ?? null : null;
+  };
+
+  // ── Who's free to drive each run ──
+  // A run is leave Volt → back at Volt; a merged pair is one run for one driver.
+  const tripRun = (t: any): RunWindow | null =>
+    t?.route ? runWindow(t.route.origin_key, t.departure_date, t.departure_time, t.route.duration_minutes ?? 120) : null;
+  const fullRun = (t: any): RunWindow | null => {
+    const mine = tripRun(t);
+    const other = tripRun(partnerOf(t.id));
+    return mine && other ? joinRuns(mine, other) : mine;
+  };
+  const driverChoices = (t: any): DriverOption[] => {
+    const run = fullRun(t);
+    if (!run) return drivers.map((d) => ({ id: d.id, name: `${d.first_name} ${d.last_name}`, available: false, reason: "Run time unknown", warning: null, hours: "—" }));
+    const skip = new Set([t.id, mergePartner(t.id, merges)]);
+    const others: OtherRun[] = [];
+    for (const n of nearby) {
+      if (skip.has(n.id) || n.status === "cancelled") continue;
+      const r = tripRun(n);
+      if (!r) continue;
+      for (const a of n.trip_vehicles ?? []) if (a.driver_id) others.push({ driverId: a.driver_id, ...r });
+    }
+    return driverOptions(run, drivers, availWeekly, availDays, others, maxShiftHours);
   };
 
   const addTrip = async (e: React.FormEvent) => {
@@ -431,19 +469,14 @@ export default function DispatchPage() {
                         <div className="flex items-center gap-3">
                           <span className="text-[#A1A1AA] text-xs w-16">Vehicle {vIdx + 1}</span>
                           <span className="text-white text-sm font-medium">{a.vehicle?.name ?? "—"}</span>
-                          <select
-                            value={a.driver_id ?? ""}
-                            disabled={busy || !canAssign}
-                            onChange={(e) => changeAssignmentDriver(a.id, e.target.value)}
-                            className="bg-white/5 border border-white/10 text-[#A1A1AA] text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-[#FCC300]"
-                          >
-                            <option value="" className="bg-[#171717]">No driver</option>
-                            {drivers.map((d) => (
-                              <option key={d.id} value={d.id} className="bg-[#171717]">
-                                {d.first_name} {d.last_name}
-                              </option>
-                            ))}
-                          </select>
+                          {canAssign ? (
+                            <DriverSelect value={a.driver_id ?? ""} options={driverChoices(dep)} disabled={busy}
+                              onChange={(id) => changeAssignmentDriver(a.id, id)} />
+                          ) : (
+                            <span className="text-[#A1A1AA] text-xs">
+                              {a.driver ? `${a.driver.first_name} ${a.driver.last_name}` : "No driver"}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-3">
                           <div className="flex items-center gap-2">
@@ -640,7 +673,7 @@ export default function DispatchPage() {
       {assignTrip && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setAssignTrip(null)} />
-          <div className="relative w-full max-w-sm glass rounded-2xl p-7 border border-white/10 shadow-2xl">
+          <div className="relative w-full max-w-md glass rounded-2xl p-7 border border-white/10 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-white font-bold text-lg">Assign Vehicle</h2>
@@ -672,15 +705,9 @@ export default function DispatchPage() {
                 </div>
                 <div>
                   <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Driver</Label>
-                  <select value={assignDriverId} onChange={(e) => setAssignDriverId(e.target.value)}
-                    className="w-full h-10 bg-white/5 border border-white/10 text-white rounded-xl px-3 text-sm focus:outline-none focus:border-[#FCC300]">
-                    <option value="" className="bg-[#171717]">Assign later</option>
-                    {drivers.map((d) => (
-                      <option key={d.id} value={d.id} className="bg-[#171717]">
-                        {d.first_name} {d.last_name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="max-h-[45vh] overflow-y-auto pr-1">
+                    <DriverList value={assignDriverId} options={driverChoices(assignTrip)} onChange={setAssignDriverId} />
+                  </div>
                   {drivers.length === 0 && (
                     <p className="text-[#A1A1AA] text-xs mt-1.5">
                       No drivers yet — add them on the{" "}
