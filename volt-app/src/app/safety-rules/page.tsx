@@ -5,6 +5,7 @@ import { Shield } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
 import { dollars, onlineNoticeRule, type AppSettings } from "@/lib/settings";
 import { CANCEL_NOTICE_HOURS } from "@/lib/booking";
+import { BOOSTER_FEE_CENTS, MAX_BOOSTERS } from "@/lib/booster";
 
 export const metadata: Metadata = {
   title: "Safety & Rules | Volt Transportation Passenger Policies",
@@ -62,7 +63,7 @@ const sectionsFor = (s: AppSettings): { id?: string; title: string; items: strin
       `Child pricing (${dollars(s.pricing.child)}) applies to passengers ages 2–12.`,
       "Lap infants (under 2) ride free when accompanied by a paying adult.",
       "Parents and guardians are responsible for their children's behavior during the trip.",
-      "Volt does not provide car seats. Parents should bring an appropriate child safety seat if needed.",
+      `Child booster seats can be requested when booking for ${dollars(BOOSTER_FEE_CENTS / 100)} each (up to ${MAX_BOOSTERS} per booking). Volt does not provide car seats, so parents should bring one if their child needs it.`,
     ],
   },
   {

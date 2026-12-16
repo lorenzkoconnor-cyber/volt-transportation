@@ -179,6 +179,7 @@ function BookingFlow() {
               initialAdditional={additionalPassengers}
               initialNotes={specialNotes}
               onChange={handlePassengersChange}
+              onBoostersChange={(boosterSeats) => setSearch((s) => ({ ...s, boosterSeats }))}
               onNext={(p, additional, notes) => {
                 setPrimary(p);
                 setAdditionalPassengers(additional);

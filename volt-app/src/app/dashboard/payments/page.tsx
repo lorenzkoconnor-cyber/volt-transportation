@@ -6,12 +6,12 @@ import { createClient } from "@/lib/supabase/client";
 import { formatCents } from "@/lib/format";
 import {
   CreditCard, Banknote, RotateCcw, Search, TrendingUp, Gift,
-  Loader2, AlertCircle, X, Nfc,
+  Loader2, AlertCircle, Nfc,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import StatCard from "@/components/admin/StatCard";
+import RefundModal from "@/components/admin/RefundModal";
+import { canRefundPayment } from "@/lib/refunds";
 
 const METHOD_STYLES: Record<string, string> = {
   stripe:  "bg-blue-500/15 text-blue-400",
@@ -59,9 +59,6 @@ export default function PaymentsPage() {
 
   // Refund modal
   const [refundTarget, setRefundTarget] = useState<any>(null);
-  const [refundAmount, setRefundAmount] = useState("");
-  const [refundBusy, setRefundBusy] = useState(false);
-  const [refundError, setRefundError] = useState("");
 
   const load = useCallback(async () => {
     const { data, error: err } = await sb
@@ -140,34 +137,6 @@ export default function PaymentsPage() {
   const nextView = COLLECTED_VIEWS[(COLLECTED_VIEWS.indexOf(collectedView) + 1) % COLLECTED_VIEWS.length];
   const t = totals[collectedView];
 
-  const openRefund = (p: any) => {
-    setRefundTarget(p);
-    setRefundAmount(((p.amount_cents - p.refund_amount_cents) / 100).toFixed(2));
-    setRefundError("");
-  };
-
-  const issueRefund = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!refundTarget) return;
-    setRefundBusy(true);
-    setRefundError("");
-
-    const cents = Math.round(parseFloat(refundAmount || "0") * 100);
-    const res = await fetch("/api/payments/refund", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paymentId: refundTarget.id, amountCents: cents }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setRefundError(data.error ?? "Refund failed");
-    } else {
-      setRefundTarget(null);
-      await load();
-    }
-    setRefundBusy(false);
-  };
-
   return (
     <div className="space-y-6">
       <div>
@@ -237,7 +206,7 @@ export default function PaymentsPage() {
                   const name = p.reservation?.customer
                     ? `${p.reservation.customer.first_name} ${p.reservation.customer.last_name}`
                     : "—";
-                  const canRefund = (p.status === "paid" || p.status === "authorized") && p.amount_cents > p.refund_amount_cents;
+                  const canRefund = canRefundPayment(p);
                   return (
                     <div key={p.id} className="grid grid-cols-12 gap-4 px-5 py-4 hover:bg-white/3 transition-colors items-center">
                       <div className="col-span-3 text-white text-sm">{name}</div>
@@ -264,7 +233,7 @@ export default function PaymentsPage() {
                       </div>
                       <div className="col-span-1 flex justify-end">
                         {canRefund && (
-                          <button onClick={() => openRefund(p)} className="text-[#A1A1AA] hover:text-orange-400 text-xs transition-colors">
+                          <button onClick={() => setRefundTarget(p)} className="text-[#A1A1AA] hover:text-orange-400 text-xs transition-colors">
                             {p.status === "authorized" ? "Release" : "Refund"}
                           </button>
                         )}
@@ -278,77 +247,13 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      {/* Refund modal */}
       {refundTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setRefundTarget(null)} />
-          <div className="relative w-full max-w-sm glass rounded-2xl p-7 border border-white/10 shadow-2xl">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-white font-bold text-lg">{refundTarget.status === "authorized" ? "Release Card Hold" : "Issue Refund"}</h2>
-                <p className="text-[#A1A1AA] text-xs mt-0.5">
-                  {refundTarget.reservation?.confirmation_number} · {formatCents(refundTarget.amount_cents)} {refundTarget.method === "square" ? "Square Terminal" : METHOD_LABELS[refundTarget.method] ?? refundTarget.method} payment
-                </p>
-              </div>
-              <button onClick={() => setRefundTarget(null)} className="text-[#A1A1AA] hover:text-white transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={issueRefund} className="space-y-4">
-              <div>
-                <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Refund Amount ($)</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max={((refundTarget.amount_cents - refundTarget.refund_amount_cents) / 100).toFixed(2)}
-                  required
-                  readOnly={refundTarget.status === "authorized"}
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  className="bg-white/5 border-white/10 text-white h-10 rounded-xl focus:border-[#FCC300]"
-                />
-              </div>
-              {refundTarget.status === "authorized" ? (
-                <p className="text-[#A1A1AA] text-xs">
-                  This card is only on hold (Military Discount under review) — it hasn&apos;t been charged. Releasing
-                  the hold frees the full amount; partial releases aren&apos;t possible. To charge the rider instead,
-                  settle it from the Verifications page.
-                </p>
-              ) : refundTarget.method === "stripe" || refundTarget.method === "square" ? (
-                <p className="text-[#A1A1AA] text-xs">
-                  The card will be refunded through {refundTarget.method === "square" ? "Square" : "Stripe"}. It usually appears on the customer&apos;s statement within 5–10 business days.
-                </p>
-              ) : (
-                <p className="text-[#A1A1AA] text-xs">
-                  This was a {refundTarget.method} payment — hand the refund to the customer directly. This records it in the books.
-                </p>
-              )}
-              {(() => {
-                const cents = Math.round(parseFloat(refundAmount || "0") * 100);
-                const isFull = cents >= (refundTarget.amount_cents - refundTarget.refund_amount_cents);
-                return isFull ? (
-                  <p className="text-yellow-400/90 text-xs bg-yellow-500/10 rounded-lg px-3 py-2">
-                    This is a full refund — it will <span className="font-semibold">cancel the reservation</span> and release the seat(s) back to the trip.
-                  </p>
-                ) : (
-                  <p className="text-[#A1A1AA] text-xs">
-                    Partial refund — the reservation stays active and seats are kept.
-                  </p>
-                );
-              })()}
-              {refundError && (
-                <p className="text-red-400 text-xs bg-red-500/10 rounded-lg px-3 py-2">{refundError}</p>
-              )}
-              <Button type="submit" disabled={refundBusy}
-                className="w-full bg-orange-500 hover:bg-orange-400 text-white font-semibold h-11 rounded-xl disabled:opacity-60">
-                {refundBusy
-                  ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Processing…</>
-                  : <><RotateCcw className="w-4 h-4 mr-2" />Issue Refund</>}
-              </Button>
-            </form>
-          </div>
-        </div>
+        <RefundModal
+          payment={refundTarget}
+          confirmationNumber={refundTarget.reservation?.confirmation_number}
+          onClose={() => setRefundTarget(null)}
+          onRefunded={async () => { setRefundTarget(null); await load(); }}
+        />
       )}
 
       <p className="text-[#A1A1AA] text-xs">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/staff-booking";
 import { driverForEmployee, loadOpsSettings, loadRuns, shiftStartedAt } from "@/lib/driver-runs-server";
+import { ridersForDriver } from "@/lib/driver-privacy";
 import { ALL_STAFF } from "@/lib/driver-runs-auth";
 import { easternToday } from "@/lib/format";
 
@@ -37,7 +38,9 @@ export async function GET(request: NextRequest) {
       const ids = [...new Set(runs.map((r) => r.driver?.id).filter(Boolean))] as string[];
       shifts = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await shiftStartedAt(ctx.sb, id)])));
     }
-    return NextResponse.json({ runs, settings, role: ctx.employee.role, me, shifts });
+    // Drivers never get a rider's phone number or email, even inside a note.
+    const shown = isDriver ? runs.map((r) => ({ ...r, riders: ridersForDriver(r.riders) })) : runs;
+    return NextResponse.json({ runs: shown, settings, role: ctx.employee.role, me, shifts });
   } catch (err) {
     console.error("[driver-runs] load", err);
     return NextResponse.json({ error: "Couldn't load trips." }, { status: 500 });

@@ -1,5 +1,7 @@
 // ─── Volt Transportation Booking Logic ────────────────────────────────────────
 
+import { BOOSTER_FEE_CENTS, boosterFeeCents, clampBoosters } from "@/lib/booster";
+
 // The original fares. Live prices come from Dashboard → Settings
 // (src/lib/settings.ts); these are the defaults and the prices of any booking
 // made before bookings stored their own price snapshot.
@@ -55,6 +57,7 @@ export interface BookingSearch {
   children: number;
   pets: number;
   extraBags: number;
+  boosterSeats?: number; // child booster seats asked for (see booster.ts)
   roundTrip: boolean;
   // Flight mode: when on, flight dates drive `date` / `returnDate` and step 2
   // only offers departures that fit the flight(s).
@@ -195,6 +198,7 @@ export interface PriceBreakdown {
   total: number;             // amount due after discount (may be fractional)
   subtotalCents: number;
   discountCents: number;
+  boosterCents: number;      // child booster seats (never discounted or doubled)
   totalCents: number;
   militaryDiscount: boolean; // whether the military discount was applied to these numbers
   lines: { label: string; amount: number }[];
@@ -379,7 +383,10 @@ export function calcPrice(
   const subtotalCents = Math.round(subtotal * 100);
   const militaryDiscount = !!opts.militaryDiscount && amount > 0;
   const discountCents = militaryDiscount ? militaryDiscountCents(subtotalCents, amount) : 0;
-  const totalCents = subtotalCents - discountCents;
+  // Booster seats: flat per booking, never doubled or discounted.
+  const boosters = clampBoosters(search.boosterSeats, search.children);
+  const boosterCents = boosterFeeCents(boosters);
+  const totalCents = subtotalCents - discountCents + boosterCents;
 
   const lines: { label: string; amount: number }[] = [];
   if (search.adults > 0) lines.push({ label: `${search.adults} Adult${search.adults > 1 ? "s" : ""} × $${money(P.adult)}`, amount: adultTotal });
@@ -387,6 +394,7 @@ export function calcPrice(
   if (search.pets > 0) lines.push({ label: `${search.pets} Pet${search.pets > 1 ? "s" : ""} × $${money(P.pet)}`, amount: petTotal });
   if (search.extraBags > 0) lines.push({ label: `${search.extraBags} Extra Bag${search.extraBags > 1 ? "s" : ""} × $${money(P.extraBag)}`, amount: extraBagTotal });
   if (search.roundTrip) lines.push({ label: "Round Trip (×2)", amount: oneWaySubtotal });
+  if (boosters > 0) lines.push({ label: `${boosters} Booster Seat${boosters > 1 ? "s" : ""} × $${money(BOOSTER_FEE_CENTS / 100)}`, amount: boosterCents / 100 });
 
   return {
     adultTotal, childTotal, petTotal, extraBagTotal, oneWaySubtotal,
@@ -395,6 +403,7 @@ export function calcPrice(
     total: totalCents / 100,
     subtotalCents,
     discountCents,
+    boosterCents,
     totalCents,
     militaryDiscount,
     lines,

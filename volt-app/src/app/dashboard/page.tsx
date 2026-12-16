@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { canViewFinancials, canAccessRoute } from "@/lib/permissions";
+import { canViewFinancials, canViewRevenue, canAccessRoute } from "@/lib/permissions";
 import { useDashboardRole } from "@/lib/useDashboardRole";
 import { createClient } from "@/lib/supabase/client";
 import { formatCents, formatDateShort, localDateString } from "@/lib/format";
@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { countTrips, loadMerges, mergePartner } from "@/lib/trip-merge";
 import { TripTime, HouseTag, MergedTag } from "@/components/admin/TripTags";
-import { loadHouseStops } from "@/lib/house-stops";
+import { fetchTripTags } from "@/lib/house-stops";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -55,7 +55,8 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   // Drivers start on their own trips.
   useEffect(() => { if (role === "driver") router.replace("/dashboard/my-trips"); }, [role, router]);
-  const showMoney = canViewFinancials(role);
+  const showMoney = canViewFinancials(role);      // a booking's total
+  const showRevenue = canViewRevenue(role);       // the day's revenue (owners only)
   // Stat cards link to their detail page, but only for roles allowed to open it.
   const linkIfAllowed = (href: string) => (canAccessRoute(href.split("?")[0], role) ? href : undefined);
   const supabase = createClient();
@@ -122,7 +123,7 @@ export default function AdminDashboardPage() {
       ]);
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const house = await loadHouseStops(sb, (tripsRes.data ?? []).map((t: any) => t.id));
+      const { house } = await fetchTripTags((tripsRes.data ?? []).map((t: any) => t.id));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tripIds = (tripsRes.data ?? []).map((t: any) => t.id as string);
       const merges = await loadMerges(sb, tripIds);
@@ -209,17 +210,17 @@ export default function AdminDashboardPage() {
         )}
       </div>
 
-      {/* Stats — revenue is owner/manager only; other roles lead with trips */}
-      <div className={`grid grid-cols-2 gap-4 ${showMoney ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"}`}>
-        {showMoney ? (
+      {/* Stats — revenue is owner only; other roles lead with trips */}
+      <div className={`grid grid-cols-2 gap-4 ${showRevenue ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"}`}>
+        {showRevenue ? (
           <StatCard label="Today's Trip Revenue" value={loading ? "…" : formatCents(stats.revenueToday)} sub={`${stats.passengersToday} passengers`} icon={DollarSign} accent href={linkIfAllowed(TODAY_RESERVATIONS)} />
         ) : (
           <StatCard label="Today's Trips" value={loading ? "…" : stats.tripsToday} sub="With bookings" icon={Truck} accent href={linkIfAllowed("/dashboard/dispatch")} />
         )}
-        {showMoney && (
+        {showRevenue && (
           <StatCard label="Collected Today" value={loading ? "…" : formatCents(stats.collectedToday)} sub={`${stats.paymentsToday} payment${stats.paymentsToday === 1 ? "" : "s"} · any trip date`} icon={Banknote} href={linkIfAllowed("/dashboard/payments")} />
         )}
-        {showMoney && (
+        {showRevenue && (
           <StatCard label="Today's Trips" value={loading ? "…" : stats.tripsToday} sub="With bookings" icon={Truck} href={linkIfAllowed("/dashboard/dispatch")} />
         )}
         <StatCard label="Passengers Today" value={loading ? "…" : stats.passengersToday} sub="Across all trips" icon={Users} href={linkIfAllowed(TODAY_RESERVATIONS) ?? linkIfAllowed("/dashboard/dispatch")} />

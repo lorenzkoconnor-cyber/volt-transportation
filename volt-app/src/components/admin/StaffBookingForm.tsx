@@ -16,6 +16,7 @@ import Step2Departures from "@/components/booking/Step2Departures";
 import FlightFields from "@/components/booking/FlightFields";
 import { StaffCardPayment, type StaffCardHandle } from "@/components/admin/StaffCardPayment";
 import { SquareTerminalPayment } from "@/components/admin/SquareTerminalPayment";
+import BoosterPicker from "@/components/booking/BoosterPicker";
 import TipPicker from "@/components/booking/TipPicker";
 import SavedCustomerPicker, { type SavedCustomer } from "@/components/admin/SavedCustomerPicker";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import {
 } from "@/lib/booking";
 import { formatCents, localDateString } from "@/lib/format";
 import { codeLabel } from "@/lib/discount-codes";
+import { boosterFeeCents, boosterLabel, clampBoosters } from "@/lib/booster";
 import { canCustomizeBookings, staffPrice, staffDiscountLabel, type StaffDiscount, type StaffRates } from "@/lib/staff-pricing";
 import { useAuth } from "@/context/AuthContext";
 import { useAppSettings } from "@/context/SettingsContext";
@@ -339,13 +341,14 @@ export default function StaffBookingForm({
     return { kind: "none" };
   }, [discountTab, discount, manualType, manualValue, fareValue]);
 
+  const boosters = clampBoosters(search.boosterSeats, search.children);
   const isComp = !isEdit && payMethod === "comp";
   const price = staffPrice(
     { adults: search.adults, children: search.children, pets: search.pets, extraBags: search.extraBags, isRoundTrip: search.roundTrip },
     activeDiscount,
     isComp,
     rates,
-    { pickupFeeCents: pickupFee, dropoffFeeCents: dropoffFee, tipCents: isEdit ? initial.tipCents ?? 0 : tipCents },
+    { pickupFeeCents: pickupFee, dropoffFeeCents: dropoffFee, boosterFeeCents: boosterFeeCents(boosters), tipCents: isEdit ? initial.tipCents ?? 0 : tipCents },
   );
   const priceChange = isEdit ? price.totalCents - oldTotalCents : price.totalCents;
   const due = isEdit ? Math.max(0, quote?.priceChangeCents ?? priceChange) : price.totalCents;
@@ -381,6 +384,7 @@ export default function StaffBookingForm({
     children: search.children,
     pets: search.pets,
     extraBags: search.extraBags,
+    boosterSeats: boosters,
     additionalPassengers: additional.map((n) => n.trim()).filter(Boolean),
     specialNotes: notes.trim(),
     flights: outbound ? bookingFlights(search, outbound, search.roundTrip ? returnSlot : null) : [],
@@ -741,6 +745,11 @@ export default function StaffBookingForm({
             </div>
           )}
 
+          {!returnOnly && (
+            <BoosterPicker staff value={boosters} childCount={search.children}
+              onChange={(boosterSeats) => { setSearch((s) => ({ ...s, boosterSeats })); touch(); }} />
+          )}
+
           <div>
             <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Special Notes (optional)</Label>
             <Textarea value={notes} placeholder="Wheelchair, oversized luggage, pickup notes…"
@@ -900,7 +909,7 @@ export default function StaffBookingForm({
                 </div>
                 <p className="text-[#A1A1AA] text-xs">
                   The whole fare for this booking{search.roundTrip ? " (both legs)" : ""}, higher or lower than the usual
-                  per-seat price. Door fees and tip are added on top. Owners &amp; managers only.
+                  per-seat price. Door fees, booster seats and tip are added on top. Owners &amp; managers only.
                 </p>
               </div>
             )}
@@ -971,6 +980,12 @@ export default function StaffBookingForm({
             <div className="flex justify-between text-sm">
               <span className="text-[#A1A1AA]">Door drop-off</span>
               <span className="text-white">{formatCents(dropoffFee)}</span>
+            </div>
+          )}
+          {price.boosterCents > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-[#A1A1AA]">{boosterLabel(boosters)}</span>
+              <span className="text-white">{formatCents(price.boosterCents)}</span>
             </div>
           )}
           {price.discountCents > 0 && (

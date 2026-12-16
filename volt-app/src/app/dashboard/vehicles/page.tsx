@@ -40,7 +40,7 @@ const EMPTY_FORM: VehicleForm = {
 export default function VehiclesPage() {
   const supabase = createClient();
   const sb = supabase as any;
-  const { isOwner } = useAuth();
+  const { isOwner, isManager } = useAuth();
 
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -282,8 +282,8 @@ export default function VehiclesPage() {
               </Button>
             </form>
 
-            {/* Owner-only delete */}
-            {form.id && isOwner && (
+            {/* Delete (owners & managers) */}
+            {form.id && (isOwner || isManager) && (
               <div className="mt-5 pt-5 border-t border-white/10">
                 {confirmDelete ? (
                   <div className="space-y-3">

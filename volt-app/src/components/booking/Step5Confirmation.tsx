@@ -18,6 +18,7 @@ import {
 } from "@/lib/booking";
 import type { MilitaryResult } from "@/components/booking/Step4Checkout";
 import { codeLabel } from "@/lib/discount-codes";
+import { BOOSTER_FEE_CENTS } from "@/lib/booster";
 import { useAppSettings } from "@/context/SettingsContext";
 
 interface Props {
@@ -51,7 +52,7 @@ export default function Step5Confirmation({
   const { lines } = priced;
   const discountCents = military.code ? military.code.discountCents ?? 0 : priced.discountCents;
   const tipCents = military.tipCents ?? 0;
-  const total = (priced.subtotalCents - discountCents + tipCents) / 100;
+  const total = (priced.subtotalCents - discountCents + priced.boosterCents + tipCents) / 100;
   const discountLabel = military.code
     ? `Discount Code ${military.code.code} (${codeLabel(military.code)})`
     : "Military Discount";
@@ -200,6 +201,12 @@ export default function Step5Confirmation({
           <div className="flex items-center justify-between text-sm">
             <span className="text-green-400">{discountLabel}</span>
             <span className="text-green-400">−${money(discountCents / 100)}</span>
+          </div>
+        )}
+        {priced.boosterCents > 0 && (
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-[#A1A1AA]">Child booster seat{priced.boosterCents > BOOSTER_FEE_CENTS ? "s × 2" : ""}</span>
+            <span className="text-white">${money(priced.boosterCents / 100)}</span>
           </div>
         )}
         {tipCents > 0 && (

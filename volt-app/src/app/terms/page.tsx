@@ -4,6 +4,7 @@ import Footer from "@/components/layout/Footer";
 import { getAppSettings } from "@/lib/settings-server";
 import { dollars } from "@/lib/settings";
 import { CANCEL_NOTICE_HOURS } from "@/lib/booking";
+import { BOOSTER_FEE_CENTS, MAX_BOOSTERS } from "@/lib/booster";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions | Volt Transportation",
@@ -72,7 +73,7 @@ const sectionsFor = (OFF: string, b: { phone: string; email: string }): { title:
   },
   {
     title: "15. Child Safety Seats",
-    body: `If you are traveling with a child under age 8 who is less than 57 inches tall, please bring your own car seat or booster seat. Volt Transportation does not provide child car seats or boosters and is unable to store child restraint seats at our offices.`,
+    body: `If you are traveling with a child under age 8 who is less than 57 inches tall, please bring your own car seat or booster seat, or request a Volt booster seat when you book. Booster seats are ${dollars(BOOSTER_FEE_CENTS / 100)} each per booking (the same price one way or round trip), limited to ${MAX_BOOSTERS} per booking. Volt Transportation does not provide child car seats and is unable to store child restraint seats at our offices. Parents and guardians are responsible for choosing the right seat for their child and for securing the child in it.`,
   },
   {
     title: "16. Firearms & Ammunition",

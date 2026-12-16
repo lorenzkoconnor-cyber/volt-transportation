@@ -201,7 +201,7 @@ export async function saveTrackUpdate(token: string, input: TrackUpdateInput): P
   return { ok: true };
 }
 
-/** Rider → driver note from the tracking page. Shows under the rider on My Trips and the live board. */
+/** Rider's note from the tracking page (the office answers). Shows under the rider on My Trips and the live board. */
 export async function saveTrackMessage(token: string, body: unknown): Promise<{ ok: true } | { ok: false; error: string; status?: number }> {
   const text = typeof body === "string" ? body.replace(/\s+/g, " ").trim() : "";
   if (!text) return { ok: false, error: "Type a message first.", status: 400 };
@@ -221,5 +221,14 @@ export async function saveTrackMessage(token: string, body: unknown): Promise<{ 
     console.error("[track] save message", error);
     return { ok: false, error: "Couldn't send that. Try again or call Volt.", status: 500 };
   }
+  // Drivers can't reply, so the office needs to know. One alert per rider every
+  // 10 minutes at most: several quick messages don't each send one.
+  const name = r.customer?.first_name ?? "A rider";
+  await raiseStaffAlert(sb, "driver_run", {
+    key: `rider_msg:${leg.tripId}:${r.id}:${Math.floor(Date.now() / 600_000)}`,
+    subject: `${name} (${r.confirmation_number}) sent a message`,
+    text: `${name}, booking ${r.confirmation_number}, wrote: "${text}"\nReply from the live board on Dispatch. The driver can see the message but can't answer it.`,
+    link: "/dashboard/dispatch",
+  });
   return { ok: true };
 }

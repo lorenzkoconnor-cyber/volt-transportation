@@ -64,3 +64,19 @@ export async function loadSpecialRequests(sb: any, tripIds: string[]): Promise<R
   }
   return out;
 }
+
+// ─── In the browser ──────────────────────────────────────────────────────────
+/** Both counts above, through the server (drivers can't read reservations directly). */
+export async function fetchTripTags(tripIds: string[]): Promise<{ house: Record<string, HouseStops>; requests: Record<string, number> }> {
+  if (!tripIds.length) return { house: {}, requests: {} };
+  try {
+    const res = await fetch("/api/trips/tags", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tripIds }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.error("[trip-tags]", err);
+    return { house: {}, requests: {} };
+  }
+}

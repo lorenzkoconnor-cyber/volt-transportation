@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { getSupabaseUrl } from "@/lib/supabase/url";
+import { canManageEmployee } from "@/lib/permissions";
 
 function adminClient() {
   return createSupabaseClient(
@@ -11,33 +12,34 @@ function adminClient() {
   );
 }
 
-// Verify the caller is a signed-in, active OWNER. Returns the owner's employee
-// row on success, or a NextResponse error to return immediately.
+// Owner or manager. Managers may only manage office staff and drivers (plus
+// edit their own details). Changing anyone's role, and everything about owner
+// and manager accounts, stays owner-only.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function requireOwner(admin: any): Promise<{ ok: true; owner: any } | { ok: false; res: NextResponse }> {
+async function requireOwnerOrManager(admin: any): Promise<{ ok: true; actor: any } | { ok: false; res: NextResponse }> {
   const authed = await createServerClient();
   const { data: { user } } = await authed.auth.getUser();
   if (!user) {
     return { ok: false, res: NextResponse.json({ error: "Not signed in" }, { status: 401 }) };
   }
-  const { data: owner } = await admin
+  const { data: actor } = await admin
     .from("employees")
     .select("id, role")
     .eq("user_id", user.id)
     .eq("is_active", true)
     .single();
-  if (!owner || owner.role !== "owner") {
-    return { ok: false, res: NextResponse.json({ error: "Only the owner can manage employee accounts" }, { status: 403 }) };
+  if (!actor || !["owner", "manager"].includes(actor.role)) {
+    return { ok: false, res: NextResponse.json({ error: "Only an owner or manager can do that" }, { status: 403 }) };
   }
-  return { ok: true, owner };
+  return { ok: true, actor };
 }
 
 // POST /api/employees/invite
-// Owner-only: creates a Supabase auth user with a set password + employee record
+// Owner (any role) or manager (office staff / drivers only): creates a Supabase auth user with a set password + employee record
 export async function POST(request: NextRequest) {
   try {
     const admin = adminClient();
-    const auth = await requireOwner(admin);
+    const auth = await requireOwnerOrManager(admin);
     if (!auth.ok) return auth.res;
 
     const { email, firstName, lastName, role, phone, password } = await request.json();
@@ -50,11 +52,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Password must be at least 8 characters" }, { status: 400 });
     }
 
-    // "owner" is allowed here because this route is already owner-guarded
-    // (requireOwner above) — only an existing owner can create another owner.
     const validRoles = ["owner", "manager", "office_staff", "driver"];
     if (!validRoles.includes(role)) {
       return NextResponse.json({ error: "Invalid role" }, { status: 400 });
+    }
+    // Only an existing owner can create another owner or a manager.
+    if (!canManageEmployee(auth.actor.role, role)) {
+      return NextResponse.json({ error: "Managers can only add office staff and drivers." }, { status: 403 });
     }
 
     // 1. Create the auth user with a password set immediately (no email flow).
@@ -146,8 +150,8 @@ export async function POST(request: NextRequest) {
 
     // 3. Audit log
     await admin.from("audit_logs").insert({
-      actor_id: auth.owner.id,
-      actor_role: "owner",
+      actor_id: auth.actor.id,
+      actor_role: auth.actor.role,
       action: linkedExisting ? "employee.linked_existing" : "employee.created",
       table_name: "employees",
       record_id: employee.id,
@@ -161,37 +165,11 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// Owner or manager. Managers may only manage office staff and drivers (plus
-// edit their own details); everything else on this route stays owner-only.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function requireOwnerOrManager(admin: any): Promise<{ ok: true; actor: any } | { ok: false; res: NextResponse }> {
-  const authed = await createServerClient();
-  const { data: { user } } = await authed.auth.getUser();
-  if (!user) {
-    return { ok: false, res: NextResponse.json({ error: "Not signed in" }, { status: 401 }) };
-  }
-  const { data: actor } = await admin
-    .from("employees")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .eq("is_active", true)
-    .single();
-  if (!actor || !["owner", "manager"].includes(actor.role)) {
-    return { ok: false, res: NextResponse.json({ error: "Only an owner or manager can do that" }, { status: 403 }) };
-  }
-  return { ok: true, actor };
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function canManage(actor: any, target: any): boolean {
-  if (actor.role === "owner") return true;
-  return ["office_staff", "driver"].includes(target.role);
-}
-
 // PATCH /api/employees/invite
 //   { employeeId, firstName?, lastName?, email?, phone? } → edit details (owner, or manager for staff/drivers/self)
-//   { employeeId, role? , isActive? }                     → owner only
-//   { employeeId, newPassword }                           → owner only
+//   { employeeId, isActive }                              → owner, or manager for staff/drivers
+//   { employeeId, newPassword }                           → owner, or manager for staff/drivers
+//   { employeeId, role }                                  → owner only
 export async function PATCH(request: NextRequest) {
   try {
     const admin = adminClient();
@@ -204,10 +182,13 @@ export async function PATCH(request: NextRequest) {
     const { data: target } = await admin.from("employees").select("*").eq("id", employeeId).maybeSingle();
     if (!target) return NextResponse.json({ error: "Employee not found" }, { status: 404 });
 
-    const ownerOnly = !!newPassword || role !== undefined || typeof isActive === "boolean";
-    if (ownerOnly) {
-      if (auth.actor.role !== "owner") {
-        return NextResponse.json({ error: "Only the owner can manage employee accounts" }, { status: 403 });
+    const accountChange = !!newPassword || role !== undefined || typeof isActive === "boolean";
+    if (accountChange) {
+      if (role !== undefined && auth.actor.role !== "owner") {
+        return NextResponse.json({ error: "Only an owner can change someone's role." }, { status: 403 });
+      }
+      if (!canManageEmployee(auth.actor.role, target.role)) {
+        return NextResponse.json({ error: "Managers can only do that for office staff and drivers." }, { status: 403 });
       }
 
       if (newPassword) {
@@ -234,7 +215,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // ── Edit details ─────────────────────────────────────────────────────────
-    if (!canManage(auth.actor, target) && auth.actor.id !== target.id) {
+    if (!canManageEmployee(auth.actor.role, target.role) && auth.actor.id !== target.id) {
       return NextResponse.json({ error: "Managers can only edit office staff, drivers, and their own details." }, { status: 403 });
     }
 
@@ -293,7 +274,7 @@ export async function DELETE(request: NextRequest) {
     if (target.id === auth.actor.id) return NextResponse.json({ error: "You can't delete yourself" }, { status: 400 });
     if (target.role === "owner") return NextResponse.json({ error: "Owner accounts can't be deleted" }, { status: 400 });
     if (target.is_active) return NextResponse.json({ error: "Deactivate the employee before deleting them" }, { status: 400 });
-    if (!canManage(auth.actor, target)) {
+    if (!canManageEmployee(auth.actor.role, target.role)) {
       return NextResponse.json({ error: "Managers can only delete office staff and drivers." }, { status: 403 });
     }
 

@@ -17,7 +17,7 @@ import { countTrips, loadMerges, mergePartner, type TripMerge } from "@/lib/trip
 import { addDays } from "@/lib/calendar";
 import LiveBoard from "@/components/admin/LiveBoard";
 import { TripTime, HouseTag } from "@/components/admin/TripTags";
-import { loadHouseStops, type HouseStops } from "@/lib/house-stops";
+import { fetchTripTags, type HouseStops } from "@/lib/house-stops";
 import {
   driverOptions, joinRuns, runWindow, type DayChange, type DriverOption, type OtherRun, type RunWindow, type WeeklyWindow,
 } from "@/lib/availability";
@@ -53,7 +53,7 @@ export default function DispatchPage() {
   const { isOwner, isManager, isDriver } = useAuth();
   // Office staff, managers and owners pick the driver and van; drivers just see it.
   const canAssign = !isDriver;
-  // Adding departures and changing their time, seats or privacy: owners & managers only.
+  // Adding and deleting departures, and changing their time, seats or privacy: owners & managers only.
   const canSchedule = isOwner || isManager;
 
   const [date, setDate] = useState(localDateString());
@@ -120,7 +120,7 @@ export default function DispatchPage() {
     setTrips(tripsRes.data ?? []);
     setNearby(nearRes.data ?? []);
     setMerges(await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
-    setHouse(await loadHouseStops(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
+    setHouse((await fetchTripTags((tripsRes.data ?? []).map((t: any) => t.id))).house);
     setRoutes(routesRes.data ?? []);
     if (routesRes.data?.length && !addRouteId) setAddRouteId(routesRes.data[0].id);
     setVehicles(vehiclesRes.data ?? []);
@@ -248,7 +248,7 @@ export default function DispatchPage() {
       setDeleteError(hasBookings
         ? "This departure has bookings. Cancel or move those reservations first, then delete it."
         : err.message.includes("row-level security")
-        ? "Only the owner can delete departures."
+        ? "Only an owner or manager can delete departures."
         : err.message);
       setBusy(false);
       return;
@@ -426,8 +426,8 @@ export default function DispatchPage() {
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    {/* Delete trip (owner only) */}
-                    {isOwner && (
+                    {/* Delete trip (owners & managers) */}
+                    {canSchedule && (
                       <button
                         onClick={() => { setDeleteTrip(dep); setDeleteError(""); }}
                         disabled={busy}

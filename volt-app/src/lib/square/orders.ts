@@ -28,8 +28,9 @@ export interface OrderReservation {
   discountCents: number;
   pickupFeeCents?: number;
   dropoffFeeCents?: number;
+  boosterFeeCents?: number;
   tipCents?: number;
-  totalCents: number;            // subtotal − discount + door fees + tip
+  totalCents: number;            // subtotal − discount + door fees + boosters + tip
   discountLabel: string | null;  // "Military Discount", "Discount code SPRING10", …
   pricing: OrderPricing;         // the booking's own prices (pricing_snapshot)
   outboundLabel: string;         // "Columbus → ATL · Oct 22, 8:00 AM"
@@ -81,7 +82,7 @@ export function buildSquareOrder(r: OrderReservation, charge: OrderCharge): Buil
         variation: r.isRoundTrip ? "Round trip" : "One way", note: partySummary(r),
       }];
     }
-    for (const [name, c] of [["Door pickup", r.pickupFeeCents], ["Door drop-off", r.dropoffFeeCents], ["Tip", r.tipCents]] as const) {
+    for (const [name, c] of [["Door pickup", r.pickupFeeCents], ["Door drop-off", r.dropoffFeeCents], ["Child booster seat", r.boosterFeeCents], ["Tip", r.tipCents]] as const) {
       if (c && c > 0) lines.push({ name, quantity: 1, unitCents: c, variation: r.confirmationNumber });
     }
     if (r.discountCents > 0) discounts.push({ name: r.discountLabel || "Discount", cents: r.discountCents });

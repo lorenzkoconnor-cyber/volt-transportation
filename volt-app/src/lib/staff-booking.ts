@@ -24,6 +24,7 @@ import {
   buildFlightRows, createAdminDb, findCustomer, isSimulatedPaymentId, normalizePayload, type CheckoutPayload,
 } from "@/lib/checkout";
 import { generateConfirmationNumber } from "@/lib/booking";
+import { boosterFeeCents, boosterLabel, withoutBoosterNote } from "@/lib/booster";
 import { normalizeEmail, normalizePhone } from "@/lib/customer-match";
 import { codeDiscountCents, codeState, formatCode, normalizeCode, CODE_ERRORS } from "@/lib/discount-codes";
 import {
@@ -404,13 +405,14 @@ export async function createStaffReservation(
   const subtotalCents = comp ? staffSubtotalCents(payload, rates) : staffFareCents(payload, input.discount, rates);
   const { pickupFeeCents, dropoffFeeCents } = doorFees(input.door, settings.doorService);
   const doorCents = pickupFeeCents + dropoffFeeCents;
-  // Comp covers the fare and the door fees; there's no tip on a free ride.
+  const boosterCents = boosterFeeCents(payload.boosterSeats);
+  // Comp covers the fare, the door fees and boosters; there's no tip on a free ride.
   const tipCents = comp ? 0 : payload.tipCents;
   const discount = comp
-    ? { discountCents: subtotalCents + doorCents, codeRow: null, isMilitary: false, label: "Complimentary" }
+    ? { discountCents: subtotalCents + doorCents + boosterCents, codeRow: null, isMilitary: false, label: "Complimentary" }
     : await resolveDiscount(sb, input.discount, subtotalCents, null, rates);
   if ("error" in discount) return discount;
-  const totalCents = subtotalCents - discount.discountCents + doorCents + tipCents;
+  const totalCents = subtotalCents - discount.discountCents + doorCents + boosterCents + tipCents;
 
   // Payment rows — a split is one cash row + one card row (Stripe or the
   // Square Terminal). Card rows start pending and turn paid once charged.
@@ -481,6 +483,8 @@ export async function createStaffReservation(
         discount_cents: discount.discountCents,
         custom_fare: customFare,
         pickup_fee_cents: pickupFeeCents,
+        booster_seats: payload.boosterSeats,
+        booster_fee_cents: boosterCents,
         dropoff_fee_cents: dropoffFeeCents,
         pickup_address: input.door.pickup ? input.door.pickupAddress : null,
         dropoff_address: input.door.dropoff ? input.door.dropoffAddress : null,
@@ -534,6 +538,7 @@ export async function createStaffReservation(
         ...[legs.out, legs.ret].filter((t) => t?.is_custom && !t?.is_private).map((t) => `Custom-time departure: ${legLabel(t)}`),
         ...(input.door.pickup ? [`Door pickup at ${input.door.pickupAddress} (${formatCents(pickupFeeCents)})`] : []),
         ...(input.door.dropoff ? [`Door drop-off at ${input.door.dropoffAddress} (${formatCents(dropoffFeeCents)})`] : []),
+        ...(payload.boosterSeats > 0 ? [`${boosterLabel(payload.boosterSeats)} requested (${formatCents(boosterCents)})`] : []),
         ...(tipCents > 0 ? [`Tip ${formatCents(tipCents)}`] : []),
       ],
       new_data: { total_cents: totalCents, payment: pay },
@@ -650,7 +655,8 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
   if ("error" in discount) return discount;
   // Door service can be added or removed; the tip already on the booking stays.
   const { pickupFeeCents, dropoffFeeCents } = doorFees(input.door, settings.doorService, resv);
-  const newTotalCents = subtotalCents - discount.discountCents + pickupFeeCents + dropoffFeeCents + (resv.tip_cents ?? 0);
+  const newTotalCents = subtotalCents - discount.discountCents + pickupFeeCents + dropoffFeeCents +
+    boosterFeeCents(payload.boosterSeats) + (resv.tip_cents ?? 0);
   const priceChangeCents = newTotalCents - resv.total_cents;
 
   // The outbound has left — only the return leg (plus contact details, names
@@ -662,6 +668,7 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
       payload.isRoundTrip && !!payload.returnTripId &&
       payload.adults === resv.adults && payload.children === resv.children &&
       payload.pets === resv.pets && payload.extraBags === resv.extra_bags &&
+      payload.boosterSeats === (resv.booster_seats ?? 0) &&
       priceChangeCents === 0 &&
       outFlight(resv.reservation_flights ?? []) === outFlight(buildFlightRows("x", payload));
     if (!same) return { error: "The outbound trip has left — only the return trip can be changed now." };
@@ -683,6 +690,7 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
     ["children", resv.children, payload.children, "child", "children"],
     ["pets", resv.pets, payload.pets, "pet"],
     ["extra_bags", resv.extra_bags, payload.extraBags, "extra bag"],
+    ["booster_seats", resv.booster_seats, payload.boosterSeats, "booster seat"],
   ];
   for (const [, before, after, one, many] of counts) {
     if ((before ?? 0) !== after) s.push(`${plural(before ?? 0, one, many)} → ${plural(after, one, many)}`);
@@ -699,7 +707,8 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
   if (fk(resv.reservation_flights ?? []) !== fk(newFlights)) {
     s.push(newFlights.length ? "Flight details updated" : "Flight details removed");
   }
-  if ((resv.special_notes ?? "") !== payload.specialNotes) s.push("Notes updated");
+  // The booster line changes with the count above, so compare only what was typed.
+  if (withoutBoosterNote(resv.special_notes) !== withoutBoosterNote(payload.specialNotes)) s.push("Notes updated");
   const customFare = input.discount.kind === "price";
   if (customFare && (!resv.custom_fare || resv.subtotal_cents !== subtotalCents)) s.push(`Custom price: fare ${formatCents(subtotalCents)}`);
   else if (!customFare && resv.custom_fare) s.push("Custom price removed (back to per-seat prices)");
@@ -937,6 +946,8 @@ export async function finishEdit(sb: Db, changeId: string, cashRows: Record<stri
       children: payload.children,
       pets: payload.pets,
       extra_bags: payload.extraBags,
+      booster_seats: payload.boosterSeats,
+      booster_fee_cents: boosterFeeCents(payload.boosterSeats),
       special_notes: payload.specialNotes || null,
       subtotal_cents: plan.subtotalCents,
       discount_cents: plan.discount.discountCents,
@@ -987,7 +998,7 @@ function serializeInput(input: StaffInput) {
   const p = input.payload;
   return {
     tripId: p.tripId, returnTripId: p.returnTripId, isRoundTrip: p.isRoundTrip,
-    adults: p.adults, children: p.children, pets: p.pets, extraBags: p.extraBags,
+    adults: p.adults, children: p.children, pets: p.pets, extraBags: p.extraBags, boosterSeats: p.boosterSeats,
     additionalPassengers: p.additionalPassengers, specialNotes: p.specialNotes, flights: p.flights,
     smsConsent: p.smsConsent, tipCents: p.tipCents,
     customer: input.customer, discount: input.discount, termsAgreed: input.termsAgreed, door: input.door,
@@ -997,9 +1008,9 @@ function serializeInput(input: StaffInput) {
 function snapshot(r: any) {
   return {
     trip_id: r.trip_id, return_trip_id: r.return_trip_id, is_round_trip: r.is_round_trip,
-    adults: r.adults, children: r.children, pets: r.pets, extra_bags: r.extra_bags,
+    adults: r.adults, children: r.children, pets: r.pets, extra_bags: r.extra_bags, booster_seats: r.booster_seats,
     subtotal_cents: r.subtotal_cents, discount_cents: r.discount_cents, total_cents: r.total_cents,
-    pickup_fee_cents: r.pickup_fee_cents, dropoff_fee_cents: r.dropoff_fee_cents, tip_cents: r.tip_cents,
+    pickup_fee_cents: r.pickup_fee_cents, dropoff_fee_cents: r.dropoff_fee_cents, booster_fee_cents: r.booster_fee_cents, tip_cents: r.tip_cents,
     pickup_address: r.pickup_address, dropoff_address: r.dropoff_address,
     special_notes: r.special_notes, discount_code_id: r.discount_code_id, is_military: r.is_military,
     customer: r.customer, passengers: (r.reservation_passengers ?? []).map((p: any) => p.name),

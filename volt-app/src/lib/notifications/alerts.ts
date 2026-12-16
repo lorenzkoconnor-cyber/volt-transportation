@@ -66,8 +66,8 @@ export async function raiseStaffAlert(sb: Db, type: AlertType, alert: AlertConte
           channel: "email",
           to: e.email,
           subject: `[Volt alert] ${alert.subject}`,
-          text: `${alert.text}${link ? `\n\nOpen in the dashboard: ${link}` : ""}\n\n— ${label} alert. Change who gets these under Dashboard → Settings.`,
-          html: emailHtml(alert.subject, `${alert.text}\n\n— ${label} alert. Change who gets these under Dashboard → Settings.`,
+          text: `${alert.text}${link ? `\n\nOpen in the dashboard: ${link}` : ""}\n\n— ${label} alert. An owner can change who gets these under Dashboard → Settings.`,
+          html: emailHtml(alert.subject, `${alert.text}\n\n— ${label} alert. An owner can change who gets these under Dashboard → Settings.`,
             link ? { label: "Open in dashboard", url: link } : undefined, (await loadAppSettings()).business),
           dedupeKey: `alert:${type}:${alert.key}:${e.id}:email`,
         });

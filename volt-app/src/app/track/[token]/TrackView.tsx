@@ -118,7 +118,7 @@ export default function TrackView({ token, initial }: { token: string; initial: 
         </div>
       )}
 
-      {/* Messages with the driver */}
+      {/* Messages: the driver sees them, the office answers */}
       {(page.messages.length > 0 || (page.canMessage && page.active)) && (
         <MessageCard page={page} driverName={page.driver?.firstName ?? null}
           onSend={async (text) => {
@@ -239,7 +239,7 @@ function MessageCard({ page, driverName, onSend }: {
   return (
     <div className={`${card} p-4 space-y-3`}>
       <p className="text-white font-semibold flex items-center gap-2">
-        <MessageSquare className="w-4 h-4 text-[#FCC300]" /> {driverName ? `Message ${driverName}` : "Message your driver"}
+        <MessageSquare className="w-4 h-4 text-[#FCC300]" /> Message Volt
       </p>
       {count > 0 ? (
         <div ref={list} className="space-y-2 max-h-72 overflow-y-auto">
@@ -268,7 +268,7 @@ function MessageCard({ page, driverName, onSend }: {
             ))}
           </div>
           <div className="flex gap-2 items-end">
-            <textarea ref={input} value={text} rows={2} maxLength={MESSAGE_MAX} aria-label="Message to your driver"
+            <textarea ref={input} value={text} rows={2} maxLength={MESSAGE_MAX} aria-label="Message to Volt"
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
               placeholder="Type a short message…"
@@ -278,7 +278,7 @@ function MessageCard({ page, driverName, onSend }: {
             </button>
           </div>
           <p className="text-[#71717A] text-xs flex justify-between gap-2">
-            <span>Your driver reads this when parked. For anything urgent, call Volt.</span>
+            <span>Your driver and the Volt office both see this, and the office replies. For anything urgent, call Volt.</span>
             <span>{text.length}/{MESSAGE_MAX}</span>
           </p>
         </>

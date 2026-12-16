@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { canAccessRoute } from "@/lib/permissions";
+import type { TripRiderBooking } from "@/lib/trip-riders-server";
 import { useDashboardRole } from "@/lib/useDashboardRole";
 
 type PassengerStatus = "boarded" | "no_show";
@@ -29,6 +30,9 @@ interface Passenger {
   isReturnLeg: boolean;   // riding this trip as the return half of a round trip
   flight: string;   // lead passenger only — "DL 1234 · lands 2:15 PM · Domestic – South"
   // Door-to-door service, lead passenger only: pickup on the first leg, drop-off on the last.
+  // The address is blank for a driver who isn't on this trip.
+  housePickup: boolean;
+  houseDropoff: boolean;
   pickupAddress: string;
   dropoffAddress: string;
   rideAlong: boolean;
@@ -62,55 +66,41 @@ function ManifestContent() {
     // tripId is interpolated into a PostgREST filter below — only accept a UUID.
     if (!tripId || !/^[0-9a-f-]{36}$/i.test(tripId)) { setLoading(false); return; }
 
-    const [tripRes, paxRes, flightRes] = await Promise.all([
+    const [tripRes, ridersRes] = await Promise.all([
       sb.from("trips")
         .select("id, departure_date, departure_time, status, seats_booked, total_capacity, route:routes(name, origin_key, duration_minutes)")
         .eq("id", tripId)
         .single(),
-      sb.from("reservation_passengers")
-        .select(
-          "id, name, is_primary, is_boarded, is_no_show, return_is_boarded, return_is_no_show, " +
-          "reservation:reservations!inner(id, confirmation_number, special_notes, status, trip_id, return_trip_id, is_round_trip, " +
-          "pickup_address, dropoff_address, is_ride_along, " +
-          "customer:customers(phone))"
-        )
-        // Outbound riders AND round-trip riders coming back on this trip.
-        .or(`trip_id.eq.${tripId},return_trip_id.eq.${tripId}`, { referencedTable: "reservation" })
-        .neq("reservation.status", "cancelled")
-        .is("reservation.deleted_at", null),
-      sb.from("reservation_flights")
-        .select("reservation_id, direction, airline, flight_number, terminal, flight_time")
-        .eq("trip_id", tripId),
+      // Through the server: it leaves out phone numbers for drivers (and house
+      // addresses, unless they're driving this trip).
+      fetch(`/api/trips/${tripId}/riders`, { cache: "no-store" })
+        .then(async (r) => ({ ok: r.ok, json: await r.json() }))
+        .catch(() => ({ ok: false, json: {} as any })),
     ]);
 
-    const flightByReservation = new Map<string, string>(
-      (flightRes.data ?? []).map((f: any) => [
-        f.reservation_id,
-        `${f.airline} ${f.flight_number} · ${f.direction === "departing" ? "departs" : "lands"} ${formatTime12h(f.flight_time)} · ${f.terminal}`,
-      ])
-    );
-
     setTrip(tripRes.data ?? null);
-    setPassengers(
-      (paxRes.data ?? []).map((p: any) => {
-        const isReturnLeg = p.reservation?.trip_id !== tripId;
-        return {
-          id: p.id,
-          name: p.name,
-          phone: p.reservation?.customer?.phone ?? "",
-          isPrimary: p.is_primary,
-          isBoarded: isReturnLeg ? p.return_is_boarded : p.is_boarded,
-          isNoShow: isReturnLeg ? p.return_is_no_show : p.is_no_show,
-          isReturnLeg,
-          notes: p.is_primary ? (p.reservation?.special_notes ?? "") : "",
-          confirmation: p.reservation?.confirmation_number ?? "",
-          reservationId: p.reservation?.id ?? "",
-          flight: p.is_primary ? (flightByReservation.get(p.reservation?.id) ?? "") : "",
-          pickupAddress: p.is_primary && !isReturnLeg ? (p.reservation?.pickup_address ?? "") : "",
-          dropoffAddress: p.is_primary && (isReturnLeg || !p.reservation?.is_round_trip) ? (p.reservation?.dropoff_address ?? "") : "",
-          rideAlong: !!p.reservation?.is_ride_along,
-        };
-      })
+    if (!ridersRes.ok) setError(ridersRes.json?.error ?? "Couldn't load the riders. Check your connection.");
+    else setPassengers(
+      ((ridersRes.json.riders ?? []) as TripRiderBooking[]).flatMap((b) => b.passengers.map((p) => ({
+        id: p.id,
+        name: p.name,
+        phone: b.phone,
+        isPrimary: p.isPrimary,
+        isBoarded: p.isBoarded,
+        isNoShow: p.isNoShow,
+        isReturnLeg: b.isReturnLeg,
+        notes: p.isPrimary ? b.notes : "",
+        confirmation: b.confirmation,
+        reservationId: b.reservationId,
+        flight: p.isPrimary && b.flight
+          ? `${b.flight.airline} ${b.flight.flightNumber} · ${b.flight.direction === "departing" ? "departs" : "lands"} ${formatTime12h(b.flight.time)} · ${b.flight.terminal}`
+          : "",
+        housePickup: p.isPrimary && b.housePickup,
+        houseDropoff: p.isPrimary && b.houseDropoff,
+        pickupAddress: p.isPrimary ? b.pickupAddress : "",
+        dropoffAddress: p.isPrimary ? b.dropoffAddress : "",
+        rideAlong: b.rideAlong,
+      })))
     );
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,7 +216,7 @@ function ManifestContent() {
             <TripTime trip={trip} className="text-white font-medium" /> · {trip.route?.name} · {formatDateLong(trip.departure_date)} · {passengers.length} passenger{passengers.length !== 1 ? "s" : ""}
           </p>
           {(() => {
-            const n = passengers.reduce((k, p) => k + (p.pickupAddress ? 1 : 0) + (p.dropoffAddress ? 1 : 0), 0);
+            const n = passengers.reduce((k, p) => k + (p.housePickup ? 1 : 0) + (p.houseDropoff ? 1 : 0), 0);
             return n > 0 ? <HouseTag count={n} className="mt-1.5" /> : null;
           })()}
         </div>
@@ -340,7 +330,7 @@ function ManifestContent() {
                       )}
                       {p.notes && (
                         <span className="flex items-center gap-1 text-yellow-400">
-                          <MessageSquare className="w-3 h-3" />{p.notes}
+                          <MessageSquare className="w-3 h-3 flex-shrink-0" /><span className="whitespace-pre-line">{p.notes}</span>
                         </span>
                       )}
                       {p.pickupAddress && (
@@ -354,6 +344,11 @@ function ManifestContent() {
                           onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 text-[#FCC300] hover:underline">
                           <Home className="w-3 h-3" />Drop off at {p.dropoffAddress}
                         </a>
+                      )}
+                      {((p.housePickup && !p.pickupAddress) || (p.houseDropoff && !p.dropoffAddress)) && (
+                        <span className="flex items-center gap-1 text-[#FCC300]">
+                          <Home className="w-3 h-3" />House {p.housePickup ? "pickup" : "drop-off"}: address shows for the driver on this trip
+                        </span>
                       )}
                       {p.rideAlong && p.isPrimary && <span className="text-green-400">Ride-along</span>}
                     </div>

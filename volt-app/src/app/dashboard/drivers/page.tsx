@@ -27,7 +27,7 @@ const EMPTY_FORM: DriverForm = {
 export default function DriversPage() {
   const supabase = createClient();
   const sb = supabase as any;
-  const { isOwner } = useAuth();
+  const { isOwner, isManager } = useAuth();
 
   const [drivers, setDrivers] = useState<any[]>([]);
   const [tripCounts, setTripCounts] = useState<Record<string, number>>({});
@@ -335,8 +335,8 @@ export default function DriversPage() {
               </Button>
             </form>
 
-            {/* Owner-only delete */}
-            {form.id && isOwner && (
+            {/* Delete (owners & managers) */}
+            {form.id && (isOwner || isManager) && (
               <div className="mt-5 pt-5 border-t border-white/10">
                 {confirmDelete ? (
                   <div className="space-y-3">

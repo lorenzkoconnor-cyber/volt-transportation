@@ -40,17 +40,19 @@ export interface StaffPrice {
   subtotalCents: number;
   discountCents: number;
   doorCents: number;   // door pickup + drop-off fees (never discounted)
+  boosterCents: number; // child booster seats (never discounted)
   tipCents: number;
-  totalCents: number;  // subtotal − discount + door + tip
+  totalCents: number;  // subtotal − discount + door + boosters + tip
 }
 
 // Door-to-door service picked in the Team Portal: what's charged for it.
 export interface StaffExtras {
   pickupFeeCents: number;
   dropoffFeeCents: number;
+  boosterFeeCents: number;
   tipCents: number;
 }
-export const NO_EXTRAS: StaffExtras = { pickupFeeCents: 0, dropoffFeeCents: 0, tipCents: 0 };
+export const NO_EXTRAS: StaffExtras = { pickupFeeCents: 0, dropoffFeeCents: 0, boosterFeeCents: 0, tipCents: 0 };
 
 export interface StaffRates {
   pricing: { adult: number; child: number; pet: number; extraBag: number };
@@ -86,15 +88,16 @@ export function staffDiscountCents(subtotalCents: number, d: StaffDiscount, rate
   }
 }
 
-/** `comp` = the whole booking is free (Comp payment) — fare and door fees; no tip. */
+/** `comp` = the whole booking is free (Comp payment) — fare, door fees and boosters; no tip. */
 export function staffPrice(
   c: StaffCounts, d: StaffDiscount, comp = false, rates: StaffRates = DEFAULT_RATES, extras: StaffExtras = NO_EXTRAS,
 ): StaffPrice {
   const subtotalCents = comp ? staffSubtotalCents(c, rates) : staffFareCents(c, d, rates);
   const doorCents = extras.pickupFeeCents + extras.dropoffFeeCents;
+  const boosterCents = extras.boosterFeeCents;
   const tipCents = comp ? 0 : extras.tipCents;
-  const discountCents = comp ? subtotalCents + doorCents : staffDiscountCents(subtotalCents, d, rates);
-  return { subtotalCents, discountCents, doorCents, tipCents, totalCents: subtotalCents - discountCents + doorCents + tipCents };
+  const discountCents = comp ? subtotalCents + doorCents + boosterCents : staffDiscountCents(subtotalCents, d, rates);
+  return { subtotalCents, discountCents, doorCents, boosterCents, tipCents, totalCents: subtotalCents - discountCents + doorCents + boosterCents + tipCents };
 }
 
 // ── Edit windows ──────────────────────────────────────────────────────────────

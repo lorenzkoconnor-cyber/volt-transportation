@@ -25,15 +25,16 @@ const ROUTE_ACCESS: { prefix: string; roles: EmployeeRole[] }[] = [
   { prefix: "/dashboard/messages",     roles: ["owner", "manager", "office_staff"] },
   { prefix: "/dashboard/vehicles",     roles: ["owner", "manager"] },
   { prefix: "/dashboard/drivers",      roles: ["owner", "manager"] },
-  { prefix: "/dashboard/payments",     roles: ["owner", "manager"] },
+  { prefix: "/dashboard/payments",     roles: ["owner"] },
   { prefix: "/dashboard/verifications", roles: ["owner", "manager", "office_staff"] },
   { prefix: "/dashboard/discount-codes", roles: ["owner", "manager"] },
   { prefix: "/dashboard/reviews",      roles: ["owner", "manager"] },
-  { prefix: "/dashboard/reports",      roles: ["owner", "manager"] },
+  { prefix: "/dashboard/reports",      roles: ["owner"] },
   // Drivers see only their own tips (the API filters).
   { prefix: "/dashboard/tips",         roles: ["owner", "manager", "driver"] },
-  { prefix: "/dashboard/settings",     roles: ["owner", "manager"] },
-  // Managers: edit details / delete inactive office staff & drivers only (enforced in /api/employees/invite).
+  { prefix: "/dashboard/settings",     roles: ["owner"] },
+  // Managers: add, edit, reset passwords, (de)activate and delete office staff & drivers only
+  // (enforced in /api/employees/invite).
   { prefix: "/dashboard/employees",    roles: ["owner", "manager"] },
   { prefix: "/dashboard",              roles: ["owner", "manager", "office_staff", "driver"] },
 ];
@@ -48,12 +49,31 @@ export function canAccessRoute(path: string, role: EmployeeRole | null | undefin
 }
 
 /**
- * True if `role` may see company money — revenue, earnings, reservation totals,
- * payment amounts. Only owners and managers can. Office staff and drivers cannot
+ * True if `role` may see booking-level money — reservation totals, payment
+ * amounts, refunds, staff pay rates. Only owners and managers can. Office staff and drivers cannot
  * (per the owner's directive). Note: office staff still see prices *inside the
  * take-payment flow* (New Reservation) so they can collect the correct amount —
  * that page opts in explicitly and does not use this flag.
  */
 export function canViewFinancials(role: EmployeeRole | null | undefined): boolean {
   return role === "owner" || role === "manager";
+}
+
+/**
+ * True if `role` may see company-wide revenue (today's revenue, collected today,
+ * revenue and lifetime totals). Owners only — managers see single bookings, not
+ * the overall figures (owner's decision, 2026-12-16).
+ */
+export function canViewRevenue(role: EmployeeRole | null | undefined): boolean {
+  return role === "owner";
+}
+
+/**
+ * True if `role` may add, edit, reset the password of, (de)activate or delete an
+ * employee whose role is `targetRole`. Owners manage everyone; managers only
+ * office staff and drivers. Changing someone's role is always owner-only.
+ */
+export function canManageEmployee(role: string | null | undefined, targetRole: string): boolean {
+  if (role === "owner") return true;
+  return role === "manager" && (targetRole === "office_staff" || targetRole === "driver");
 }

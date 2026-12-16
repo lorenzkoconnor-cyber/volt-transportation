@@ -23,6 +23,9 @@ import {
 } from "lucide-react";
 import { HouseTag } from "@/components/admin/TripTags";
 import { cashReceivedError } from "@/lib/cash";
+import { canRefundPayment } from "@/lib/refunds";
+import { boosterLabel, withBoosterNote, withoutBoosterNote } from "@/lib/booster";
+import RefundModal from "@/components/admin/RefundModal";
 
 
 const PAY_ICONS = { stripe: CreditCard, square: Nfc, cash: Banknote, comp: Gift } as const;
@@ -56,6 +59,7 @@ export default function ReservationDetailPage() {
   const [notice, setNotice] = useState("");
   const [confirmRefund, setConfirmRefund] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<any>(null);         // payment being refunded
   const router = useRouter();
 
   const load = useCallback(async () => {
@@ -78,7 +82,7 @@ export default function ReservationDetailPage() {
       setNotFound(true);
     } else {
       setResv(data);
-      setNotes(data.special_notes ?? "");
+      setNotes(withoutBoosterNote(data.special_notes));
       const { data: changes } = await sb
         .from("reservation_changes")
         .select("id, action, status, summary, employee_name, created_at, error")
@@ -155,7 +159,7 @@ export default function ReservationDetailPage() {
     setNotesSaved(false);
     const { error: err } = await sb
       .from("reservations")
-      .update({ special_notes: notes.trim() || null })
+      .update({ special_notes: withBoosterNote(notes, resv?.booster_seats ?? 0) || null })
       .eq("id", id);
     if (err) setError(err.message);
     else setNotesSaved(true);
@@ -449,6 +453,7 @@ export default function ReservationDetailPage() {
           <span className="bg-white/5 rounded-full px-3 py-1 text-white">{resv.return_trip ? "Round trip" : "One way"}</span>
           {resv.pets > 0 && <span className="bg-white/5 rounded-full px-3 py-1 text-white">{resv.pets} pet{resv.pets !== 1 ? "s" : ""}</span>}
           {resv.extra_bags > 0 && <span className="bg-white/5 rounded-full px-3 py-1 text-white">{resv.extra_bags} extra bag{resv.extra_bags !== 1 ? "s" : ""}</span>}
+          {resv.booster_seats > 0 && <span className="bg-[#FCC300]/10 border border-[#FCC300]/40 rounded-full px-3 py-1 text-[#FCC300]">{boosterLabel(resv.booster_seats)}</span>}
         </div>
         {trip ? (
           <div className={`grid gap-4 ${resv.return_trip ? "lg:grid-cols-2" : ""}`}>
@@ -531,7 +536,7 @@ export default function ReservationDetailPage() {
                 <span className="text-green-400">−{formatCents(resv.discount_cents)}</span>
               </div>
             )}
-            {([["Door pickup", resv.pickup_fee_cents], ["Door drop-off", resv.dropoff_fee_cents], ["Tip", resv.tip_cents]] as const)
+            {([["Door pickup", resv.pickup_fee_cents], ["Door drop-off", resv.dropoff_fee_cents], [boosterLabel(resv.booster_seats ?? 0), resv.booster_fee_cents], ["Tip", resv.tip_cents]] as const)
               .filter(([, c]) => c > 0)
               .map(([label, c]) => (
                 <div key={label} className="flex justify-between text-sm">
@@ -594,6 +599,13 @@ export default function ReservationDetailPage() {
                           </Button>
                         )}
                       </>
+                    )}
+                    {showMoney && canRefundPayment(p) && (
+                      <Button size="sm" variant="outline" disabled={busy}
+                        onClick={() => { setError(""); setNotice(""); setRefundTarget(p); }}
+                        className="border-white/15 text-white hover:bg-white/5 text-xs">
+                        <Undo2 className="w-3.5 h-3.5 mr-1" /> {p.status === "authorized" ? "Release Hold" : "Refund"}
+                      </Button>
                     )}
                     {p.status === "pending" && markingId !== p.id && (
                       <Button size="sm" variant="outline" disabled={busy}
@@ -664,12 +676,21 @@ export default function ReservationDetailPage() {
             })}
           </div>
         )}
-        {showMoney && (
-          <p className="text-[#A1A1AA] text-xs mt-3">
-            Refunds are issued from the <Link href="/dashboard/payments" className="text-[#FCC300] hover:underline">Payments</Link> page.
-          </p>
-        )}
       </div>
+
+      {refundTarget && (
+        <RefundModal
+          payment={refundTarget}
+          confirmationNumber={resv.confirmation_number}
+          onClose={() => setRefundTarget(null)}
+          onRefunded={async (r) => {
+            const released = refundTarget.status === "authorized";
+            setRefundTarget(null);
+            setNotice(`${released ? "Card hold released" : `Refunded ${formatCents(r.refundedCents)}`}.${r.reservationCancelled ? " The reservation was cancelled." : ""}`);
+            await load();
+          }}
+        />
+      )}
 
       {/* Door-to-door service — every role sees the addresses */}
       {(resv.pickup_address || resv.dropoff_address || resv.is_ride_along) && (
@@ -694,6 +715,11 @@ export default function ReservationDetailPage() {
           <FileText className="w-4 h-4 text-[#FCC300]" />
           <h2 className="text-white font-semibold">Special Notes</h2>
         </div>
+        {resv.booster_seats > 0 && (
+          <p className="mb-3 rounded-lg border border-[#FCC300]/40 bg-[#FCC300]/10 px-3 py-2 text-[#FCC300] text-sm">
+            <span className="font-semibold">Special Request:</span> {boosterLabel(resv.booster_seats)} needed. To change it, use Edit.
+          </p>
+        )}
         <Textarea
           value={notes}
           onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }}

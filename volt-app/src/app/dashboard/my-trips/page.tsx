@@ -36,7 +36,7 @@ const FALLBACK_SETTINGS: OpsSettings = {
     "Domestic – South": { text: "Domestic Terminal South, outside doors S1–S6 — the same spot where we drop off.", photo: null },
     "Domestic – North": { text: "Domestic Terminal North, outside doors N1–N6 — the same spot where we drop off.", photo: null },
     "International (Concourse F)": { text: "International Terminal (Concourse F), at the arrivals/departures curb — the same spot where we drop off.", photo: null },
-    "Terminal not given": { text: "Your driver will text you the exact spot.", photo: null },
+    "Terminal not given": { text: "Volt will text you the exact spot.", photo: null },
   },
 };
 
@@ -147,6 +147,8 @@ export default function MyTripsPage() {
 
   // Practice (and the screens) still work before the first load, e.g. with no signal.
   const settings: OpsSettings = data?.settings ?? FALLBACK_SETTINGS;
+  // Only the office calls or messages riders; drivers call the office.
+  const isOffice = !!data?.role && data.role !== "driver";
   const businessPhone = settings?.businessPhone ?? "(706) 530-5896";
 
   // ── Practice trip ──────────────────────────────────────────────────────────
@@ -158,7 +160,7 @@ export default function MyTripsPage() {
   if (practice) {
     return (
       <RunScreen
-        run={practice} settings={settings} now={practiceNow} practice
+        run={practice} settings={settings} now={practiceNow} practice canContact={isOffice}
         onBack={() => { setPractice(null); setPracticeOffset(0); }}
         onAction={(input) => practiceAction(input)}
         onContact={async (id, mode, template, body) => {
@@ -183,7 +185,7 @@ export default function MyTripsPage() {
       <>
         <Banners offline={offline} queued={queue.length} toast={toast} />
         <RunScreen
-          run={current} settings={settings} now={now}
+          run={current} settings={settings} now={now} canContact={isOffice}
           onBack={() => setSelected(null)}
           onAction={(input, opts) => {
             if (opts?.undoable) {
@@ -232,7 +234,6 @@ export default function MyTripsPage() {
 
   const shiftMin = data?.me?.shiftStartedAt ? (now - new Date(data.me.shiftStartedAt).getTime()) / 60_000 : null;
   const maxMin = settings.maxShiftHours * 60;
-  const isOffice = data?.role && data.role !== "driver";
   const upcoming = runs.filter((r) => !r.events.some((e) => e.kind === "run_completed"));
   const nextId = upcoming[0]?.tripVehicleId;
 

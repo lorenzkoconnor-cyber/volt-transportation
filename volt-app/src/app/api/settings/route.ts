@@ -12,17 +12,17 @@ import { ALERT_TYPES } from "@/lib/alert-types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-// Dashboard → Settings. Owners and managers only. Every save is validated
+// Dashboard → Settings. Owners only. Every save is validated
 // here and written to settings_changes (who / when / what) for the history.
 //
 // GET  → everything the Settings page shows.
 // POST { action, ... } → save one section (see the switch below).
 
-async function requireOwnerOrManager(): Promise<StaffContext | NextResponse> {
+async function requireOwner(): Promise<StaffContext | NextResponse> {
   const ctx = await requireStaff();
   if (ctx instanceof NextResponse) return ctx;
-  if (!["owner", "manager"].includes(ctx.employee.role)) {
-    return NextResponse.json({ error: "Only an owner or manager can change settings." }, { status: 403 });
+  if (ctx.employee.role !== "owner") {
+    return NextResponse.json({ error: "Only an owner can change settings." }, { status: 403 });
   }
   return ctx;
 }
@@ -45,7 +45,7 @@ function etIso(date: string, time: string): string | null {
 }
 
 export async function GET() {
-  const ctx = await requireOwnerOrManager();
+  const ctx = await requireOwner();
   if (ctx instanceof NextResponse) return ctx;
   const { sb } = ctx;
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -70,7 +70,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const ctx = await requireOwnerOrManager();
+  const ctx = await requireOwner();
   if (ctx instanceof NextResponse) return ctx;
   const { sb } = ctx;
   const body = await request.json().catch(() => ({}));

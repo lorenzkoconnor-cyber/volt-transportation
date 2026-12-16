@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { canViewFinancials } from "@/lib/permissions";
+import { canViewFinancials, canViewRevenue } from "@/lib/permissions";
 import { useDashboardRole } from "@/lib/useDashboardRole";
 import { createClient } from "@/lib/supabase/client";
 import { formatCents, formatDateShort, formatEasternDateTime, localDateString } from "@/lib/format";
@@ -52,7 +52,9 @@ export default function ReservationsPage() {
 
 function ReservationsContent() {
   const supabase = createClient();
-  const showMoney = canViewFinancials(useDashboardRole());
+  const role = useDashboardRole();
+  const showMoney = canViewFinancials(role);
+  const showRevenue = canViewRevenue(role);
   const router = useRouter();
   const pathname = usePathname();
   // ?day=today — only reservations on today's trips (what the dashboard's
@@ -311,8 +313,8 @@ function ReservationsContent() {
             { icon: CheckCircle2, label: "Booked", count: rows.filter(r=>r.status==="confirmed").length, color: "text-[#FCC300]" },
             { icon: CheckCircle2, label: "Completed", count: rows.filter(r=>r.status==="completed").length, color: "text-green-400" },
             { icon: XCircle,      label: "Cancelled", count: rows.filter(r=>r.status==="cancelled").length, color: "text-red-400" },
-            // Company revenue is owner/manager only.
-            ...(showMoney ? [{ icon: DollarSign, label: "Revenue", count: formatCents(revenueCents), color: "text-[#FCC300]" }] : []),
+            // Company revenue is owner only.
+            ...(showRevenue ? [{ icon: DollarSign, label: "Revenue", count: formatCents(revenueCents), color: "text-[#FCC300]" }] : []),
           ].map((item) => {
             const Icon = item.icon;
             return (

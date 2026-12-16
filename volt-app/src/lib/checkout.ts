@@ -25,6 +25,7 @@ import { alertIfShortNotice } from "@/lib/notifications/alerts";
 import { generateConfirmationNumber, militaryDiscountCents } from "@/lib/booking";
 import { DEFAULT_SETTINGS, militaryAmount, type AppSettings } from "@/lib/settings";
 import { normalizeTipCents } from "@/lib/tips";
+import { boosterFeeCents, clampBoosters, withBoosterNote } from "@/lib/booster";
 import { ilikeExact, normalizeEmail, normalizePhone, sameContact } from "@/lib/customer-match";
 import { normalizeAttribution, type Attribution } from "@/lib/attribution";
 import { normalizeHeardFrom, normalizeHeardFromOther, type HeardFrom } from "@/lib/heard-from";
@@ -60,6 +61,7 @@ export interface CheckoutPayload {
   children: number;
   pets: number;
   extraBags: number;
+  boosterSeats: number;  // child booster seats (0–2, at most one per child)
   primaryPassenger: { name: string; phone: string; email: string };
   additionalPassengers: string[];
   specialNotes: string;
@@ -85,6 +87,7 @@ export function normalizePayload(body: Record<string, unknown>): CheckoutPayload
     children: count(body.children, 0),
     pets: count(body.pets, 0),
     extraBags: count(body.extraBags, 0),
+    boosterSeats: clampBoosters(body.boosterSeats, count(body.children, 0)),
     primaryPassenger: { name: text(p.name, 120), phone: text(p.phone, 30), email: text(p.email, 200).toLowerCase() },
     additionalPassengers: (Array.isArray(body.additionalPassengers) ? body.additionalPassengers : [])
       .map((n) => text(n, 120))
@@ -98,6 +101,8 @@ export function normalizePayload(body: Record<string, unknown>): CheckoutPayload
     heardFrom: normalizeHeardFrom(body.heardFrom),
     heardFromOther: null,
   };
+  // Staff and drivers see the booster request as a Special Request.
+  payload.specialNotes = withBoosterNote(payload.specialNotes, payload.boosterSeats);
   payload.heardFromOther = normalizeHeardFromOther(payload.heardFrom, body.heardFromOther);
   if (!payload.tripId || !payload.primaryPassenger.name || !payload.primaryPassenger.phone) return null;
   return payload;
@@ -173,8 +178,9 @@ export async function findCustomerByContact(
 export interface CheckoutPrice {
   subtotalCents: number;
   discountCents: number;
+  boosterCents: number; // child booster seats (never discounted)
   tipCents: number;
-  totalCents: number;   // subtotal − discount + tip
+  totalCents: number;   // subtotal − discount + boosters + tip
   captureMethod: "automatic" | "manual";
   isMilitary: boolean;
   militaryDiscountPending: boolean;
@@ -204,19 +210,21 @@ export function priceCheckout(
     payload.pets * P.pet + payload.extraBags * P.extraBag;
   const subtotalCents = Math.round(oneWayDollars * (payload.isRoundTrip ? 2 : 1) * 100);
   const tipCents = payload.tipCents;
+  const boosterCents = boosterFeeCents(payload.boosterSeats);
+  const addOnCents = boosterCents + tipCents;
   const full: CheckoutPrice = {
-    subtotalCents, discountCents: 0, tipCents, totalCents: subtotalCents + tipCents,
+    subtotalCents, discountCents: 0, boosterCents, tipCents, totalCents: subtotalCents + addOnCents,
     captureMethod: "automatic", isMilitary: false, militaryDiscountPending: false,
   };
 
   if (code) {
     const discountCents = codeDiscountCents(subtotalCents, code);
-    return { ...full, discountCents, totalCents: subtotalCents - discountCents + tipCents };
+    return { ...full, discountCents, totalCents: subtotalCents - discountCents + addOnCents };
   }
   if (!militaryRequested || !settings.military.enabled) return full;
   if (militaryStatus === "approved") {
     const discountCents = militaryDiscountCents(subtotalCents, militaryAmount(settings));
-    return { ...full, discountCents, totalCents: subtotalCents - discountCents + tipCents, isMilitary: true };
+    return { ...full, discountCents, totalCents: subtotalCents - discountCents + addOnCents, isMilitary: true };
   }
   if (militaryStatus === "pending") {
     return { ...full, captureMethod: "manual", isMilitary: true, militaryDiscountPending: true };
@@ -500,6 +508,9 @@ export async function finalizeCheckout(
         children: payload.children,
         pets: payload.pets,
         extra_bags: payload.extraBags,
+        // Checkouts started before boosters existed have no count.
+        booster_seats: payload.boosterSeats ?? 0,
+        booster_fee_cents: boosterFeeCents(payload.boosterSeats ?? 0),
         is_round_trip: payload.isRoundTrip,
         special_notes: payload.specialNotes || null,
         subtotal_cents: checkout.subtotal_cents,

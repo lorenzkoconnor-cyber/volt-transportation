@@ -88,7 +88,7 @@ export default function ReviewsPage() {
         </h1>
         <p className="text-[#A1A1AA] text-sm mt-0.5">
           Customers are emailed 2 hours after their first trip leg. New reviews go on the homepage right away.
-          Turn emails off or set the Google link in Settings → Reviews.
+          An owner can turn emails off or set the Google link in Settings → Reviews.
         </p>
       </div>
 

@@ -48,7 +48,7 @@ export async function loadOpsSettings(sb: Db): Promise<OpsSettings> {
     const col = SPOT_COLUMNS[t];
     spots[t] = { text: row?.[col] ?? DEFAULT_SPOTS[t], photo: row?.[`${col}_photo`] ?? null };
   }
-  spots[UNKNOWN_TERMINAL] = { text: "Your driver will text you the exact spot.", photo: null };
+  spots[UNKNOWN_TERMINAL] = { text: "Volt will text you the exact spot.", photo: null };
   return {
     waitMinutes: row?.atl_wait_minutes ?? DEFAULT_RUN_SETTINGS.waitMinutes,
     waitMaxMinutes: row?.atl_wait_max_minutes ?? DEFAULT_RUN_SETTINGS.waitMaxMinutes,
@@ -465,7 +465,6 @@ async function notifyRiders(sb: Db, run: RunPayload, what: "on_the_way" | "arriv
   if (items.length) await enqueue(sb, items);
 }
 
-/** A quick text from the driver to one rider, sent from Volt's number. */
 /**
  * Driver (or office) → rider message. Always shows on the rider's tracking
  * page; also texted from Volt's number when the rider agreed to texts.

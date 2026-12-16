@@ -42,6 +42,7 @@ function extrasOf(r: any): { label: string; cents: number }[] {
   return [
     r.pickup_fee_cents > 0 && { label: `Door pickup${r.pickup_address ? ` — ${r.pickup_address}` : ""}`, cents: r.pickup_fee_cents },
     r.dropoff_fee_cents > 0 && { label: `Door drop-off${r.dropoff_address ? ` — ${r.dropoff_address}` : ""}`, cents: r.dropoff_fee_cents },
+    r.booster_fee_cents > 0 && { label: r.booster_seats > 1 ? `Child booster seats × ${r.booster_seats}` : "Child booster seat", cents: r.booster_fee_cents },
     r.tip_cents > 0 && { label: "Tip", cents: r.tip_cents },
   ].filter(Boolean) as { label: string; cents: number }[];
 }

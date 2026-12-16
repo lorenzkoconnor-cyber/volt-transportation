@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
 import { useDashboardRole } from "@/lib/useDashboardRole";
+import { canManageEmployee } from "@/lib/permissions";
 
 const ROLE_STYLES: Record<string, { label: string; class: string; icon: React.ComponentType<{ className?: string }> }> = {
   owner:        { label: "Owner",        class: "bg-[#FCC300]/20 text-[#FCC300] border border-[#FCC300]/30", icon: Crown },
@@ -38,13 +39,13 @@ function EmployeesContent() {
   const isPreview = params.get("preview") === "true";
   const role = useDashboardRole();
   const isManager = role === "manager";
-  // Owners manage everyone. Managers edit office staff, drivers and themselves,
-  // and can delete inactive office staff / drivers.
-  const canEdit = (emp: Employee) =>
-    isOwner || isPreview || (isManager && (["office_staff", "driver"].includes(emp.role) || emp.id === me?.id));
+  // Owners manage everyone. Managers add, edit, reset passwords, (de)activate and
+  // delete office staff & drivers, and edit their own details. Roles: owners only.
+  const canManage = (emp: Employee) => canManageEmployee(role, emp.role);
+  const canEdit = (emp: Employee) => canManage(emp) || (isManager && emp.id === me?.id);
   const canDelete = (emp: Employee) =>
     !emp.is_active && emp.role !== "owner" && emp.id !== me?.id &&
-    (isOwner || isPreview || (isManager && ["office_staff", "driver"].includes(emp.role)));
+    canManage(emp);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -235,7 +236,7 @@ function EmployeesContent() {
             {activeCount} active · {employees.length} total
           </p>
         </div>
-        {(isOwner || isPreview) && (
+        {(isOwner || isManager || isPreview) && (
           <Button
             onClick={() => { setShowModal(true); setInviteSuccess(""); setInviteError(""); }}
             className="bg-[#FCC300] hover:bg-[#FFD54A] text-[#0A0A0A] font-semibold"
@@ -348,7 +349,7 @@ function EmployeesContent() {
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {(isOwner || isPreview) && (
+                        {canManage(emp) && (
                           <button
                             onClick={() => { setResetTarget(emp); setResetPassword(""); setResetError(""); setResetSuccess(""); }}
                             className="text-xs text-[#A1A1AA] hover:text-[#FCC300] transition-colors"
@@ -367,7 +368,7 @@ function EmployeesContent() {
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {emp.role !== "owner" && (isOwner || isPreview) && (
+                        {emp.role !== "owner" && canManage(emp) && (
                           <button
                             onClick={() => toggleActive(emp)}
                             className={`text-xs transition-colors ${
@@ -399,8 +400,8 @@ function EmployeesContent() {
             They sign in immediately at <span className="text-[#FCC300]">/emp-login</span> and see only what their role allows.
             Use the key icon (<KeyRound className="w-3 h-3 inline" />) to reset a password, the pencil (<Pencil className="w-3 h-3 inline" />) to
             change a name, email or phone, and the trash can (<Trash2 className="w-3 h-3 inline" />) to permanently delete someone
-            you&apos;ve deactivated. Managers can edit and delete office staff and drivers; adding staff, roles, deactivating and
-            passwords are owner-only.
+            you&apos;ve deactivated. Managers can do all of this for office staff and drivers; changing roles, and owner and manager
+            accounts, are owner-only.
           </p>
         </div>
       </div>
@@ -464,8 +465,12 @@ function EmployeesContent() {
                   <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Role *</Label>
                   <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}
                     className="w-full h-10 bg-white/5 border border-white/10 text-white rounded-xl px-3 text-sm focus:outline-none focus:border-[#FCC300]">
-                    <option value="owner">Owner — full access, including employee management</option>
-                    <option value="manager">Manager — full access except owner settings</option>
+                    {(isOwner || isPreview) && (
+                      <>
+                        <option value="owner">Owner — full access, including employee management</option>
+                        <option value="manager">Manager — everything except Payments, Reports and Settings</option>
+                      </>
+                    )}
                     <option value="office_staff">Office Staff — bookings, check-in, payments</option>
                     <option value="driver">Driver — assigned trips and boarding list only</option>
                   </select>

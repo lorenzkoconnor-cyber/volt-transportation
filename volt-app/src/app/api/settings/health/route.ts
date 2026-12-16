@@ -10,7 +10,7 @@ import { TEMPLATES, mergeTemplate, renderTemplate, type TemplateKey } from "@/li
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-// Settings → Message Health (owners/managers).
+// Settings → Message Health (owners).
 // GET  → is texting/email connected, when the background worker last ran (and
 //        what Supabase got back calling it), and the last day's outbox counts.
 // POST { channel: "sms" | "email" } → send a test to the signed-in employee.
@@ -18,17 +18,17 @@ import { TEMPLATES, mergeTemplate, renderTemplate, type TemplateKey } from "@/li
 //      that customer message (the wording on screen, or the saved wording),
 //      filled in with sample details, to the signed-in employee.
 
-async function ownerOrManager() {
+async function ownerOnly() {
   const ctx = await requireStaff();
   if (ctx instanceof NextResponse) return ctx;
-  if (!["owner", "manager"].includes(ctx.employee.role)) {
-    return NextResponse.json({ error: "Only an owner or manager can do this." }, { status: 403 });
+  if (ctx.employee.role !== "owner") {
+    return NextResponse.json({ error: "Only an owner can do this." }, { status: 403 });
   }
   return ctx;
 }
 
 export async function GET() {
-  const ctx = await ownerOrManager();
+  const ctx = await ownerOnly();
   if (ctx instanceof NextResponse) return ctx;
   const { sb } = ctx;
   const since = new Date(Date.now() - 86_400_000).toISOString();
@@ -58,7 +58,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const ctx = await ownerOrManager();
+  const ctx = await ownerOnly();
   if (ctx instanceof NextResponse) return ctx;
   const body = await request.json().catch(() => ({}));
   const { channel } = body;

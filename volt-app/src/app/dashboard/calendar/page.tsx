@@ -15,7 +15,8 @@ import {
 import { CalendarEventModal } from "@/components/admin/CalendarEventModal";
 import { loadMerges } from "@/lib/trip-merge";
 import { HouseTag, MergedTag, SpecialRequestTag } from "@/components/admin/TripTags";
-import { houseStopsForTrip, loadHouseStops, loadSpecialRequests, type HouseStops } from "@/lib/house-stops";
+import type { TripRiderBooking } from "@/lib/trip-riders-server";
+import { fetchTripTags, type HouseStops } from "@/lib/house-stops";
 import { Button } from "@/components/ui/button";
 import {
   ChevronLeft, ChevronRight, Plus, Loader2, AlertTriangle, Truck, Plane, Sparkles, Wrench, Users2,
@@ -121,12 +122,9 @@ export default function CalendarPage() {
         ...(eventsRes.data ?? []).map(staffItem),
       ]);
       const tripIds = (tripsRes.data ?? []).map((t: any) => t.id);
-      const [hs, rq] = await Promise.all([
-        loadHouseStops(sb, tripIds).catch(() => ({})),
-        loadSpecialRequests(sb, tripIds).catch(() => ({})),
-      ]);
-      setHouse(hs);
-      setRequests(rq);
+      const tags = await fetchTripTags(tripIds);
+      setHouse(tags.house);
+      setRequests(tags.requests);
     }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -469,38 +467,27 @@ function TripRow({ item, merged, houseStops, requests, open, onToggle, canOpenBo
 // Who's on the trip, their flight and exactly which ATL terminal — loaded
 // when a trip is opened.
 function TripRiders({ item, canOpenBookings }: { item: TripItem; canOpenBookings: boolean }) {
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [rows, setRows] = useState<TripRiderBooking[] | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    (createClient() as any)
-      .from("reservations")
-      .select(
-        "id, confirmation_number, adults, children, status, trip_id, return_trip_id, is_round_trip, pickup_address, dropoff_address, special_notes, " +
-        "customer:customers(first_name, last_name, phone), " +
-        "reservation_flights(leg, airline, flight_number, terminal, flight_date, flight_time)"
-      )
-      .or(`trip_id.eq.${item.id},return_trip_id.eq.${item.id}`)
-      .neq("status", "cancelled")
-      .is("deleted_at", null)
-      .then(({ data, error }: any) => {
+    // The server leaves out phone numbers for drivers (and addresses, unless it's their trip).
+    fetch(`/api/trips/${item.id}/riders`, { cache: "no-store" })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
         if (cancelled) return;
-        if (error) setErr(error.message);
-        else setRows(data ?? []);
-      });
+        if (!res.ok) setErr(json.error ?? "Couldn't load the riders.");
+        else setRows(json.riders ?? []);
+      })
+      .catch(() => { if (!cancelled) setErr("Couldn't load the riders."); });
     return () => { cancelled = true; };
   }, [item.id]);
 
   if (err) return <p className="px-3 pb-3 text-red-400 text-sm">{err}</p>;
   if (!rows) return <div className="px-3 pb-3"><Loader2 className="w-4 h-4 text-[#FCC300] animate-spin" /></div>;
 
-  const riders = rows.map((r) => {
-    const leg = r.trip_id === item.id ? "outbound" : "return";
-    const flight = (r.reservation_flights ?? []).find((f: any) => f.leg === leg) ?? null;
-    const h = houseStopsForTrip(item.id, r);
-    return { r, flight, spot: atlSpot(flight?.terminal), pickupAt: h.pickups ? r.pickup_address : "", dropoffAt: h.dropoffs ? r.dropoff_address : "" };
-  });
+  const riders = rows.map((r) => ({ r, flight: r.flight, spot: atlSpot(r.flight?.terminal) }));
   const spots = new Map<string, number>();
   for (const x of riders) {
     const k = x.spot ?? "Terminal not given";
@@ -522,33 +509,37 @@ function TripRiders({ item, canOpenBookings }: { item: TripItem; canOpenBookings
         </div>
       )}
       <ul className="space-y-2">
-        {riders.map(({ r, flight, spot, pickupAt, dropoffAt }) => {
-          const name = `${r.customer?.first_name ?? ""} ${r.customer?.last_name ?? ""}`.trim() || "Customer";
+        {riders.map(({ r, flight, spot }) => {
           const party = r.adults + r.children;
           return (
-            <li key={r.id} className="text-sm">
+            <li key={r.reservationId} className="text-sm">
               <div className="flex items-baseline justify-between gap-2">
                 {canOpenBookings
-                  ? <Link href={`/dashboard/reservations/${r.id}`} className="text-white font-medium hover:text-[#FCC300]">{name}</Link>
-                  : <span className="text-white font-medium">{name}</span>}
+                  ? <Link href={`/dashboard/reservations/${r.reservationId}`} className="text-white font-medium hover:text-[#FCC300]">{r.name}</Link>
+                  : <span className="text-white font-medium">{r.name}</span>}
                 <span className="text-[#A1A1AA] text-xs flex-shrink-0">{party} seat{party !== 1 ? "s" : ""}</span>
               </div>
               <div className="text-[#A1A1AA] text-xs">
                 {flight
-                  ? `${flight.airline} ${flight.flight_number} · ${item.type === "pickup" ? "lands" : "departs"} ${formatTime12h(flight.flight_time.slice(0, 5))} · ${spot}`
+                  ? `${flight.airline} ${flight.flightNumber} · ${item.type === "pickup" ? "lands" : "departs"} ${formatTime12h(flight.time)} · ${spot}`
                   : "No flight given"}
-                {r.customer?.phone ? ` · ${r.customer.phone}` : ""}
+                {r.phone ? ` · ${r.phone}` : ""}
               </div>
-              {String(r.special_notes ?? "").trim() && (
+              {r.notes && (
                 <div className="mt-1 rounded-md border border-[#FCC300]/40 bg-[#FCC300]/10 px-2 py-1 text-xs text-[#FCC300] whitespace-pre-line">
-                  <span className="font-semibold">Special Request:</span> {r.special_notes.trim()}
+                  <span className="font-semibold">Special Request:</span> {r.notes}
                 </div>
               )}
-              {[["House pickup", pickupAt], ["House drop-off", dropoffAt]].filter(([, a]) => a).map(([label, a]) => (
+              {([["House pickup", r.housePickup, r.pickupAddress], ["House drop-off", r.houseDropoff, r.dropoffAddress]] as const)
+                .filter(([, on]) => on).map(([label, , a]) => a ? (
                 <a key={label} href={`https://maps.google.com/?q=${encodeURIComponent(a)}`} target="_blank" rel="noreferrer"
                   className="mt-0.5 flex items-center gap-1 text-orange-300 hover:text-orange-200 text-xs font-medium">
                   <Home className="w-3 h-3 flex-shrink-0" />{label}: {a}
                 </a>
+              ) : (
+                <span key={label} className="mt-0.5 flex items-center gap-1 text-orange-300 text-xs font-medium">
+                  <Home className="w-3 h-3 flex-shrink-0" />{label}: address shows for the driver on this trip
+                </span>
               ))}
             </li>
           );

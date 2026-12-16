@@ -52,14 +52,14 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/messages",    label: "Messages",      icon: Inbox,           roles: ["owner","manager","office_staff"] },
   { href: "/dashboard/vehicles",    label: "Vehicles",      icon: Car,             roles: ["owner","manager"] },
   { href: "/dashboard/drivers",     label: "Drivers",       icon: Bus,             roles: ["owner","manager"] },
-  { href: "/dashboard/payments",    label: "Payments",      icon: CreditCard,      roles: ["owner","manager"] },
+  { href: "/dashboard/payments",    label: "Payments",      icon: CreditCard,      roles: ["owner"] },
   { href: "/dashboard/verifications", label: "Verifications", icon: ShieldCheck,   roles: ["owner","manager","office_staff"] },
   { href: "/dashboard/discount-codes", label: "Discount Codes", icon: Ticket,     roles: ["owner","manager"] },
   { href: "/dashboard/reviews",     label: "Reviews",       icon: Star,            roles: ["owner","manager"] },
-  { href: "/dashboard/reports",     label: "Reports",       icon: BarChart3,       roles: ["owner","manager"] },
+  { href: "/dashboard/reports",     label: "Reports",       icon: BarChart3,       roles: ["owner"] },
   { href: "/dashboard/tips",        label: "Driver Tips",   icon: HandCoins,       roles: ["owner","manager","driver"] },
-  { href: "/dashboard/employees",   label: "Employees",     icon: UserCog,         roles: ["owner"] },
-  { href: "/dashboard/settings",    label: "Settings",      icon: Settings,        roles: ["owner","manager"] },
+  { href: "/dashboard/employees",   label: "Employees",     icon: UserCog,         roles: ["owner","manager"] },
+  { href: "/dashboard/settings",    label: "Settings",      icon: Settings,        roles: ["owner"] },
 ];
 
 export default function AdminSidebar({

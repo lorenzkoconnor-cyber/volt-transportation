@@ -9,6 +9,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatCents, formatDateShort, formatTime12h, localDateString } from "@/lib/format";
+import { canViewRevenue } from "@/lib/permissions";
+import { useDashboardRole } from "@/lib/useDashboardRole";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import StatCard from "@/components/admin/StatCard";
@@ -166,6 +168,8 @@ export default function CustomersPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const showRevenue = canViewRevenue(useDashboardRole());
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
@@ -207,10 +211,10 @@ export default function CustomersPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-2 ${showRevenue ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-4`}>
         <StatCard label="Customers" value={!profiles ? "…" : all.length} icon={Users} accent />
         <StatCard label="Repeat Riders" value={!profiles ? "…" : repeat} sub={profiles && all.length ? `${Math.round((repeat / all.length) * 100)}% booked more than once` : undefined} icon={Repeat} />
-        <StatCard label="Lifetime Bookings Value" value={!profiles ? "…" : formatCents(lifetime)} sub="Excludes cancelled bookings" icon={DollarSign} />
+        {showRevenue && <StatCard label="Lifetime Bookings Value" value={!profiles ? "…" : formatCents(lifetime)} sub="Excludes cancelled bookings" icon={DollarSign} />}
         <StatCard label="Military Verified" value={!profiles ? "…" : military} icon={ShieldCheck} />
       </div>
 

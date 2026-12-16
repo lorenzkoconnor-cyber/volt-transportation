@@ -1,6 +1,6 @@
 "use client";
 
-// Dashboard → Settings (owners & managers). Everything here is saved through
+// Dashboard → Settings (owners only). Everything here is saved through
 // /api/settings, which validates it and records it in the Change History.
 
 import { useCallback, useEffect, useState } from "react";

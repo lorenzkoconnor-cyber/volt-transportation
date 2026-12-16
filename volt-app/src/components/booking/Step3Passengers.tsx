@@ -9,6 +9,7 @@ import { ArrowRight, ArrowLeft, User, Plus, X } from "lucide-react";
 import { type BookingSearch, type Passenger, LOCATIONS, MOBILITY_NOTE, formatDate, slotTimes } from "@/lib/booking";
 import type { DepartureSlot } from "@/lib/booking";
 import PriceSummary from "./PriceSummary";
+import BoosterPicker from "./BoosterPicker";
 
 interface Props {
   search: BookingSearch;
@@ -18,12 +19,13 @@ interface Props {
   initialAdditional: string[];
   initialNotes: string;
   onChange?: (primary: Passenger, additional: string[], notes: string) => void;
+  onBoostersChange: (seats: number) => void;
   onNext: (primary: Passenger, additional: string[], notes: string) => void;
   onBack: () => void;
 }
 
 export default function Step3Passengers({
-  search, outbound, initialPrimary, initialAdditional, initialNotes, onChange, onNext, onBack,
+  search, outbound, initialPrimary, initialAdditional, initialNotes, onChange, onBoostersChange, onNext, onBack,
 }: Props) {
   const totalPassengers = search.adults + search.children;
 
@@ -188,6 +190,11 @@ export default function Step3Passengers({
             </button>
           )}
         </div>
+      )}
+
+      {/* Child booster seats (only when a child is riding) */}
+      {search.children > 0 && (
+        <BoosterPicker value={search.boosterSeats} childCount={search.children} onChange={onBoostersChange} />
       )}
 
       {/* Mobility assistance */}

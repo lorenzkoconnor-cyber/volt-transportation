@@ -3,7 +3,7 @@ import { requireStaff, type StaffContext } from "@/lib/staff-booking";
 import { createDeviceCode, getDeviceCode, isSquareConfigured, squareEnvironment } from "@/lib/square/server";
 
 // Dashboard → Settings → Payments: the Square Terminals staff can send to.
-// Owners and managers only.
+// Owners only.
 //
 //   GET                                     → { devices, configured, environment }
 //   POST { action: "pair_start", name }     → { codeId, code } — type the code on the Terminal
@@ -12,11 +12,11 @@ import { createDeviceCode, getDeviceCode, isSquareConfigured, squareEnvironment 
 //   POST { action: "rename", id, name }
 //   POST { action: "remove", id }
 
-async function requireOwnerOrManager(): Promise<StaffContext | NextResponse> {
+async function requireOwner(): Promise<StaffContext | NextResponse> {
   const ctx = await requireStaff();
   if (ctx instanceof NextResponse) return ctx;
-  if (!["owner", "manager"].includes(ctx.employee.role)) {
-    return NextResponse.json({ error: "Only owners and managers can manage Terminals." }, { status: 403 });
+  if (ctx.employee.role !== "owner") {
+    return NextResponse.json({ error: "Only an owner can manage Terminals." }, { status: 403 });
   }
   return ctx;
 }
@@ -24,7 +24,7 @@ async function requireOwnerOrManager(): Promise<StaffContext | NextResponse> {
 const cleanName = (v: unknown) => String(v ?? "").trim().slice(0, 60);
 
 export async function GET() {
-  const ctx = await requireOwnerOrManager();
+  const ctx = await requireOwner();
   if (ctx instanceof NextResponse) return ctx;
   const { data } = await ctx.sb.from("square_devices").select("id, name, device_id, is_active, created_at")
     .eq("is_active", true).order("created_at");
@@ -32,7 +32,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const ctx = await requireOwnerOrManager();
+  const ctx = await requireOwner();
   if (ctx instanceof NextResponse) return ctx;
   const { sb } = ctx;
   try {

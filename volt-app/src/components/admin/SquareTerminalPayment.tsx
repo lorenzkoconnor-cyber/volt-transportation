@@ -64,7 +64,7 @@ export function SquareTerminalPayment({ amountCents, ref }: { amountCents: numbe
     validate: () => {
       if (loadError) return loadError;
       if (!devices) return "Square Terminals are still loading.";
-      if (!deviceId) return "No Square Terminal is paired yet — an owner or manager can add one in Settings → Payments.";
+      if (!deviceId) return "No Square Terminal is paired yet — an owner can add one in Settings → Payments.";
       return null;
     },
     charge: async (paymentId: string) => {
@@ -118,7 +118,7 @@ export function SquareTerminalPayment({ amountCents, ref }: { amountCents: numbe
         <div className="flex items-center gap-2 text-[#A1A1AA] text-sm"><Loader2 className="w-4 h-4 animate-spin" /> Loading Terminals…</div>
       ) : devices.length === 0 ? (
         <p className="text-[#A1A1AA] text-xs">
-          No Square Terminal is paired yet. An owner or manager can add one in Settings → Payments.
+          No Square Terminal is paired yet. An owner can add one in Settings → Payments.
         </p>
       ) : phase === "idle" ? (
         <div className="space-y-1.5">

@@ -26,6 +26,8 @@ export interface RunScreenProps {
   onBack: () => void;
   /** Big steps get a few seconds to undo before they're sent. */
   onAction: (input: ActionInput, opts?: { undoable?: boolean; label?: string }) => void;
+  /** Office staff may call or message riders. Drivers can't: they call the office. */
+  canContact: boolean;
   /** Call through Volt, or message the rider (quick reply `template` or typed `body`). Resolves to an error, or null. */
   onContact: (reservationId: string, mode: "call" | "text", template?: string, body?: string) => Promise<string | null>;
   onCheck: (body: Record<string, unknown>) => Promise<string | null>;
@@ -302,7 +304,7 @@ function CurbView(p: RunScreenProps & { d: DerivedRun; stop: Stop }) {
                 setNoteOpen(false); setNote("");
               }}>Save spot</button>
             </div>
-            <p className="text-[#71717A] text-xs">Shows on riders&apos; tracking pages. Text riders who already left baggage claim.</p>
+            <p className="text-[#71717A] text-xs">Shows on riders&apos; tracking pages. {p.canContact ? "Text" : "Ask the office to tell"} riders who already left baggage claim.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2">
@@ -356,7 +358,7 @@ function RiderRow(p: RunScreenProps & { r: RunRider; d: DerivedRun }) {
           <div className="text-xs mt-0.5"><UpdateTag r={r} bare /></div>
           {r.flight && <div className="text-[#A1A1AA] text-xs mt-0.5 flex items-center gap-1"><Plane className="w-3 h-3" />{r.flight}</div>}
           {r.doorAddress && <div className="text-[#A1A1AA] text-xs mt-0.5 flex items-center gap-1"><Home className="w-3 h-3" />{r.doorAddress}</div>}
-          {r.notes && <div className="text-[#FCC300] text-xs mt-0.5">Note: {r.notes}</div>}
+          {r.notes && <div className="text-[#FCC300] text-xs mt-0.5 whitespace-pre-line">Note: {r.notes}</div>}
           {r.rideAlong && <div className="text-[#A1A1AA] text-xs mt-0.5">Ride-along</div>}
         </div>
         {r.noShow ? (
@@ -370,13 +372,13 @@ function RiderRow(p: RunScreenProps & { r: RunRider; d: DerivedRun }) {
         )}
       </div>
       {!r.boarded && !r.noShow && (
-        <div className="grid grid-cols-3 gap-2 mt-2">
-          <button className={midBtn} disabled={busy} onClick={() => contact("call")}>
+        <div className={`grid ${p.canContact ? "grid-cols-3" : "grid-cols-1"} gap-2 mt-2`}>
+          {p.canContact && <button className={midBtn} disabled={busy} onClick={() => contact("call")}>
             <span className="flex items-center justify-center gap-1"><Phone className="w-4 h-4" /> Call</span>
-          </button>
-          <button className={`${midBtn} ${waiting ? "border-[#FCC300]/60 text-[#FCC300]" : ""}`} disabled={busy} onClick={() => setMenu((v) => !v)}>
+          </button>}
+          {p.canContact && <button className={`${midBtn} ${waiting ? "border-[#FCC300]/60 text-[#FCC300]" : ""}`} disabled={busy} onClick={() => setMenu((v) => !v)}>
             <span className="flex items-center justify-center gap-1"><MessageSquare className="w-4 h-4" /> {waiting ? `Reply (${waiting})` : "Message"}</span>
-          </button>
+          </button>}
           <button className={midBtn} disabled={!d.noShowAllowed} onClick={() => setConfirmNoShow(true)}>
             <span className="flex items-center justify-center gap-1"><UserX className="w-4 h-4" /> No-show</span>
           </button>
@@ -404,8 +406,8 @@ function RiderRow(p: RunScreenProps & { r: RunRider; d: DerivedRun }) {
           </div>
         </div>
       )}
-      {(r.messages?.length ?? 0) > 0 && !r.boarded && !r.noShow && <Thread r={r} />}
-      {menu && (
+      {(r.messages?.length ?? 0) > 0 && !r.boarded && !r.noShow && <Thread r={r} canContact={p.canContact} />}
+      {menu && p.canContact && (
         <div className="grid gap-2 mt-2">
           {(Object.entries(DRIVER_QUICK_REPLIES) as [string, string][]).map(([key, label]) => (
             <button key={key} className={`${midBtn} text-left`} disabled={busy} onClick={() => contact("text", key)}>{label}</button>
@@ -430,7 +432,7 @@ function RiderRow(p: RunScreenProps & { r: RunRider; d: DerivedRun }) {
 }
 
 /** The last few messages with this rider; unanswered rider messages stand out. */
-function Thread({ r }: { r: RunRider }) {
+function Thread({ r, canContact }: { r: RunRider; canContact: boolean }) {
   const recent = r.messages.slice(-4);
   const waiting = new Set(unansweredMessages(r).map((m) => m.id));
   const first = r.name.split(" ")[0];
@@ -439,10 +441,11 @@ function Thread({ r }: { r: RunRider }) {
       {r.messages.length > recent.length && <p className="text-[#71717A] text-[11px]">{r.messages.length - recent.length} earlier</p>}
       {recent.map((m) => (
         <div key={m.id} className={`text-sm ${m.from === "rider" ? (waiting.has(m.id) ? "text-[#FCC300]" : "text-white") : "text-[#A1A1AA]"}`}>
-          <span className="font-semibold">{m.from === "rider" ? first : m.from === "office" ? "Office" : "You"}:</span> {m.body}
+          <span className="font-semibold">{m.from === "rider" ? first : m.from === "office" ? "Office" : "Driver"}:</span> {m.body}
           <span className="text-[#71717A] text-[11px] ml-1.5">{clockLabel(m.at)}</span>
         </div>
       ))}
+      {!canContact && waiting.size > 0 && <p className="text-[#71717A] text-[11px]">The office replies to riders. Call the office if you need to pass something on.</p>}
     </div>
   );
 }

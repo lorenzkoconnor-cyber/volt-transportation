@@ -9,6 +9,7 @@ import {
   type BookingSearch, type DepartureSlot, type FlightInfo, type LocationKey,
   EMPTY_FLIGHT, arrivalFor, displayTime12h,
 } from "@/lib/booking";
+import { withoutBoosterNote } from "@/lib/booster";
 import type { StaffDiscount } from "@/lib/staff-pricing";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -65,6 +66,7 @@ function toInitial(r: any): { initial: StaffFormInitial; held: Record<string, nu
     children: r.children,
     pets: r.pets,
     extraBags: r.extra_bags,
+    boosterSeats: r.booster_seats ?? 0,
     roundTrip: !!returnSlot,
     hasFlight: !!outFlight,
     outboundFlight: flightFor(outFlight),
@@ -94,7 +96,7 @@ function toInitial(r: any): { initial: StaffFormInitial; held: Record<string, nu
         email: email.endsWith("@walkin.volt") || email.endsWith("@guest.volt") ? "" : email,
       },
       additional: passengers.filter((p: any) => !p.is_primary).map((p: any) => p.name),
-      notes: r.special_notes ?? "",
+      notes: withoutBoosterNote(r.special_notes),
       discount,
       door: {
         pickup: !!r.pickup_address,

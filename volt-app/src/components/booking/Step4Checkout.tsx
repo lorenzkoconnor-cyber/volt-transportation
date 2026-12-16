@@ -915,7 +915,7 @@ export default function Step4Checkout({
     if (!appliedCode) return calcPrice(search, { ...priceOpts, militaryDiscount: discountActive });
     const base = calcPrice(search, priceOpts);
     const discountCents = codeDiscountCents(base.subtotalCents, appliedCode);
-    const totalCents = base.subtotalCents - discountCents;
+    const totalCents = base.subtotalCents - discountCents + base.boosterCents;
     return { ...base, discountCents, discount: discountCents / 100, totalCents, total: totalCents / 100 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, discountActive, appliedCode, settings]);
@@ -1023,6 +1023,7 @@ export default function Step4Checkout({
         children: search.children,
         pets: search.pets,
         extraBags: search.extraBags,
+        boosterSeats: search.boosterSeats ?? 0,
         primaryPassenger: primary,
         additionalPassengers,
         specialNotes,
