@@ -25,9 +25,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type BookingSearch, type DepartureSlot, type FlightInfo,
-  EMPTY_FLIGHT, LOCATIONS, bookingFlights, flightDirection, flightSummary, formatDate, slotTimes,
+  EMPTY_FLIGHT, type LocationKey, placeLabel, bookingFlights, flightDirection, flightSummary, formatDate, slotTimes,
 } from "@/lib/booking";
 import { formatCents, localDateString } from "@/lib/format";
+import { addressError, formatAddress } from "@/lib/address";
+import { NO_DOOR, doorForTrip, chooseDoor, dropoffOf, type DoorChoice, type DoorWant } from "@/lib/door-service";
+import { MUSEUM } from "@/lib/columbus-stop";
+import { fareDate, holidayDatesFor, holidayFareLines, holidayLegCount } from "@/lib/holiday";
+import { HolidayNotice, MuseumNotice } from "@/components/booking/TripNotices";
+import { AddressFields } from "@/components/admin/AddressFields";
 import { codeLabel } from "@/lib/discount-codes";
 import { boosterFeeCents, boosterLabel, clampBoosters } from "@/lib/booster";
 import { canCustomizeBookings, staffPrice, staffDiscountLabel, type StaffDiscount, type StaffRates } from "@/lib/staff-pricing";
@@ -59,11 +65,7 @@ export interface StaffFormInitial {
   tipCents?: number;
 }
 
-export interface StaffDoor {
-  pickup: boolean;
-  pickupAddress: string;
-  dropoff: boolean;
-  dropoffAddress: string;
+export interface StaffDoor extends DoorChoice {
   pickupFeeCents?: number;
   dropoffFeeCents?: number;
 }
@@ -102,7 +104,7 @@ interface Quote {
 // misclick away doesn't wipe what staff already typed. Each step is also a
 // history entry (#trip, #departures, #details), so Back goes to the previous
 // step instead of leaving the page. Cleared once the booking is saved.
-const DRAFT_KEY = "volt-staff-booking-draft-v1";
+const DRAFT_KEY = "volt-staff-booking-draft-v2";
 const DRAFT_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 const PHASE_HASH: Record<Phase, string> = {
@@ -130,7 +132,6 @@ interface StaffDraft {
   manualValue: string;
   fareValue: string;
   door: StaffDoor;
-  sameAddress: boolean;
   pickupFeeInput: string;
   dropoffFeeInput: string;
   tipCents: number;
@@ -185,8 +186,9 @@ export default function StaffBookingForm({
   const canCustomize = canCustomizeBookings(employee?.role);
   // New bookings use today's prices; edits keep the booking's own prices.
   const settings = useAppSettings();
+  const snap = snapshotPricing(pricingSnapshot);
   const rates: StaffRates = isEdit
-    ? (() => { const s = snapshotPricing(pricingSnapshot); return { pricing: s.pricing, militaryAmount: s.militaryAmount }; })()
+    ? { pricing: snap.pricing, militaryAmount: snap.militaryAmount }
     : { pricing: settings.pricing, militaryAmount: settings.military.amount };
   const P = rates.pricing;
 
@@ -257,12 +259,18 @@ export default function StaffBookingForm({
   const [fareValue, setFareValue] = useState(R?.fareValue ?? (initial.discount.kind === "price" ? (initial.discount.fareCents / 100).toFixed(2) : ""));
 
   const [door, setDoor] = useState<StaffDoor>(
-    R?.door ?? initial.door ?? { pickup: false, pickupAddress: "", dropoff: false, dropoffAddress: "" },
+    R?.door ?? initial.door ?? NO_DOOR,
   );
-  const [sameAddress, setSameAddress] = useState(
-    R?.sameAddress ?? (!!initial.door?.pickup && !!initial.door?.dropoff && initial.door.pickupAddress === initial.door.dropoffAddress),
-  );
-  const dropoffAddress = door.pickup && sameAddress ? door.pickupAddress : door.dropoffAddress;
+  const pickupAddress = formatAddress(door.pickupAddr);
+  const dropoffAddress = formatAddress(dropoffOf(door));
+  // An edit can keep an older address that was typed as one line.
+  const savedAddresses = [initial.door?.pickup && formatAddress(initial.door.pickupAddr), initial.door?.dropoff && formatAddress(initial.door.dropoffAddr)];
+  const addressProblem = (which: "pickup" | "dropoff") => {
+    if (!door[which]) return null;
+    if (savedAddresses.includes(which === "pickup" ? pickupAddress : dropoffAddress)) return null;
+    const problem = addressError(which === "pickup" ? door.pickupAddr : dropoffOf(door));
+    return problem && `${which === "pickup" ? "Pickup" : "Drop-off"} address: ${problem}`;
+  };
   // Owners/managers may type a booking's own door fee (blank = the usual fee).
   const [pickupFeeInput, setPickupFeeInput] = useState(R?.pickupFeeInput ?? "");
   const [dropoffFeeInput, setDropoffFeeInput] = useState(R?.dropoffFeeInput ?? "");
@@ -299,12 +307,12 @@ export default function StaffBookingForm({
     if (isEdit || draftDone.current) return;
     const d: StaffDraft = {
       savedAt: Date.now(), phase, search, tripDraft, outbound, returnSlot, pickDraft, customer, additional, notes,
-      discountTab, discount, codeInput, manualType, manualValue, fareValue, door, sameAddress,
+      discountTab, discount, codeInput, manualType, manualValue, fareValue, door,
       pickupFeeInput, dropoffFeeInput, tipCents,
     };
     try { window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* storage unavailable */ }
   }, [isEdit, phase, search, tripDraft, outbound, returnSlot, pickDraft, customer, additional, notes,
-    discountTab, discount, codeInput, manualType, manualValue, fareValue, door, sameAddress,
+    discountTab, discount, codeInput, manualType, manualValue, fareValue, door,
     pickupFeeInput, dropoffFeeInput, tipCents]);
   const finishDraft = () => { draftDone.current = true; clearDraft(); };
   const startOver = () => {
@@ -343,8 +351,15 @@ export default function StaffBookingForm({
 
   const boosters = clampBoosters(search.boosterSeats, search.children);
   const isComp = !isEdit && payMethod === "comp";
+  // $200 holiday seats, by the dates the vans leave. An edit keeps the price a date was sold at.
+  const legDates = [fareDate(outbound?.date, outbound?.time, search.from), search.roundTrip ? fareDate(returnSlot?.date, returnSlot?.time, search.to) : null];
+  const holidayLegs = holidayLegCount(legDates, holidayDatesFor(legDates, isEdit
+    ? { currentDates: [
+        fareDate(initial.outbound?.date, initial.outbound?.time, initial.search.from),
+        fareDate(initial.returnSlot?.date, initial.returnSlot?.time, initial.search.to),
+      ], paidDates: snap.holidayDates } : undefined));
   const price = staffPrice(
-    { adults: search.adults, children: search.children, pets: search.pets, extraBags: search.extraBags, isRoundTrip: search.roundTrip },
+    { adults: search.adults, children: search.children, pets: search.pets, extraBags: search.extraBags, isRoundTrip: search.roundTrip, holidayLegs },
     activeDiscount,
     isComp,
     rates,
@@ -385,6 +400,7 @@ export default function StaffBookingForm({
     pets: search.pets,
     extraBags: search.extraBags,
     boosterSeats: boosters,
+    columbusStop: search.columbusStop ?? "office",
     additionalPassengers: additional.map((n) => n.trim()).filter(Boolean),
     specialNotes: notes.trim(),
     flights: outbound ? bookingFlights(search, outbound, search.roundTrip ? returnSlot : null) : [],
@@ -396,7 +412,7 @@ export default function StaffBookingForm({
     },
     discount: activeDiscount,
     door: {
-      ...door, dropoffAddress: dropoffAddress.trim(), pickupAddress: door.pickupAddress.trim(),
+      pickup: door.pickup, dropoff: door.dropoff, pickupAddress, dropoffAddress,
       pickupFeeOverrideCents: pickupOverride, dropoffFeeOverrideCents: dropoffOverride,
     },
     tipCents: isEdit ? 0 : tipCents,
@@ -413,8 +429,8 @@ export default function StaffBookingForm({
     if (customer.phone.replace(/\D/g, "").length < 10) return "Enter a 10-digit phone number.";
     if (discountTab === "code" && discount.kind !== "code") return "Apply the discount code, or choose a different discount.";
     if (discountTab === "price" && activeDiscount.kind !== "price") return "Enter the custom price, or choose a different option.";
-    if (door.pickup && door.pickupAddress.trim().length < 5) return "Enter the pickup address.";
-    if (door.dropoff && dropoffAddress.trim().length < 5) return "Enter the drop-off address.";
+    const badAddress = addressProblem("pickup") ?? addressProblem("dropoff");
+    if (badAddress) return badAddress;
     if (!isEdit && !termsAgreed) return "Confirm the customer agreed to the Terms & Conditions.";
     return null;
   };
@@ -608,7 +624,7 @@ export default function StaffBookingForm({
           staff
           initial={tripDraft ?? search}
           onChange={setTripDraft}
-          onNext={(s) => { setSearch(s); setTripDraft(null); touch(); setPhase("departures"); }}
+          onNext={(s) => { setDoor((d) => ({ ...d, ...doorForTrip(d, search, s) })); setSearch(s); setTripDraft(null); touch(); setPhase("departures"); }}
         />
         {outbound && (
           <button type="button" onClick={() => { setTripDraft(null); setPhase("details"); }} className="mt-4 w-full text-center text-[#A1A1AA] hover:text-white text-sm">
@@ -646,15 +662,38 @@ export default function StaffBookingForm({
     );
   }
 
+  // ── House service ──────────────────────────────────────────────────────────
+  // Round trips: one tick for pickup and drop-off. One-way: the one that fits the
+  // direction (a booking that already has the other one keeps it).
+  const houseOn = door.pickup || door.dropoff;
+  const oneWayDoor: DoorWant = door.pickup && door.dropoff ? "both" : door.dropoff ? "dropoff" : door.pickup ? "pickup"
+    : search.from === "atl" ? "dropoff" : "pickup";
+  const houseKind: DoorWant = !search.roundTrip ? oneWayDoor : !houseOn ? "both" : oneWayDoor;
+  const choose = (want: DoorWant) => { setDoor((d) => ({ ...d, ...chooseDoor(d, want) })); touch(); };
+  const pickupCents = door.pickup ? pickupFee : settings.doorService.pickupCents;
+  const dropoffCents = door.dropoff ? dropoffFee : settings.doorService.dropoffCents;
+  const houseCents = (houseKind !== "dropoff" ? pickupCents : 0) + (houseKind !== "pickup" ? dropoffCents : 0);
+  const houseText = {
+    both: ["House pickup and drop-off", "We pick them up at home when they leave and take them back home when they return."],
+    pickup: ["House pickup", "We pick them up at home before the trip to ATL."],
+    dropoff: ["House drop-off", "We take them home after the trip from ATL."],
+    none: ["", ""],
+  }[houseKind];
+  const replacesMuseum = search.columbusStop === "museum" && (door.pickup || door.dropoff);
+
   // ── Details ────────────────────────────────────────────────────────────────
   const locked = !!pendingCard;
   const discountLabel = staffDiscountLabel(activeDiscount, rates);
   const lines: [string, number][] = [];
   const mult = search.roundTrip ? 2 : 1;
-  if (search.adults) lines.push([`${search.adults} Adult${search.adults > 1 ? "s" : ""} × ${dollars(P.adult)}`, Math.round(search.adults * P.adult * 100 * mult)]);
-  if (search.children) lines.push([`${search.children} Child${search.children > 1 ? "ren" : ""} × ${dollars(P.child)}`, Math.round(search.children * P.child * 100 * mult)]);
-  if (search.pets) lines.push([`${search.pets} Pet${search.pets > 1 ? "s" : ""} × ${dollars(P.pet)}`, Math.round(search.pets * P.pet * 100 * mult)]);
-  if (search.extraBags) lines.push([`${search.extraBags} Extra Bag${search.extraBags > 1 ? "s" : ""} × ${dollars(P.extraBag)}`, Math.round(search.extraBags * P.extraBag * 100 * mult)]);
+  if (holidayLegs) {
+    lines.push(...holidayFareLines(search, P, mult, holidayLegs).map((l): [string, number] => [l.label, Math.round(l.amount * 100)]));
+  } else {
+    if (search.adults) lines.push([`${search.adults} Adult${search.adults > 1 ? "s" : ""} × ${dollars(P.adult)}`, Math.round(search.adults * P.adult * 100 * mult)]);
+    if (search.children) lines.push([`${search.children} Child${search.children > 1 ? "ren" : ""} × ${dollars(P.child)}`, Math.round(search.children * P.child * 100 * mult)]);
+    if (search.pets) lines.push([`${search.pets} Pet${search.pets > 1 ? "s" : ""} × ${dollars(P.pet)}`, Math.round(search.pets * P.pet * 100 * mult)]);
+    if (search.extraBags) lines.push([`${search.extraBags} Extra Bag${search.extraBags > 1 ? "s" : ""} × ${dollars(P.extraBag)}`, Math.round(search.extraBags * P.extraBag * 100 * mult)]);
+  }
 
   return (
     <div className="space-y-6">
@@ -680,13 +719,13 @@ export default function StaffBookingForm({
           {outbound && (
             <LegCard
               title={returnOnly ? "Outbound (departed)" : search.roundTrip ? "Outbound" : "Ride"}
-              from={search.from} to={search.to} slot={outbound}
+              from={search.from} to={search.to} stop={search.columbusStop} slot={outbound}
               flight={search.hasFlight ? flightSummary(search.outboundFlight, flightDirection(search.from)) : ""}
             />
           )}
           {search.roundTrip && returnSlot && (
             <LegCard
-              title="Return" from={search.to} to={search.from} slot={returnSlot}
+              title="Return" from={search.to} to={search.from} stop={search.columbusStop} slot={returnSlot}
               flight={search.hasFlight ? flightSummary(search.returnFlight, flightDirection(search.to)) : ""}
             />
           )}
@@ -697,6 +736,8 @@ export default function StaffBookingForm({
             {search.extraBags ? ` · ${search.extraBags} extra bag${search.extraBags !== 1 ? "s" : ""}` : ""}
             {search.roundTrip ? " · round trip" : " · one-way"}
           </p>
+          <MuseumNotice search={search} outbound={outbound} returnSlot={search.roundTrip ? returnSlot : null} />
+          {holidayLegs > 0 && <HolidayNotice dates={legDates} />}
         </div>
 
         {/* Customer — raised so the saved-customer dropdown sits above the next card */}
@@ -767,53 +808,52 @@ export default function StaffBookingForm({
               <span className="text-[#A1A1AA] text-xs">(optional)</span>
             </div>
             <label className="flex items-start gap-3 cursor-pointer">
-              <input type="checkbox" checked={door.pickup} className="w-4 h-4 mt-0.5 accent-[#FCC300] flex-shrink-0"
-                onChange={(e) => { setDoor((d) => ({ ...d, pickup: e.target.checked })); touch(); }} />
+              <input type="checkbox" checked={houseOn} className="w-4 h-4 mt-0.5 accent-[#FCC300] flex-shrink-0"
+                onChange={(e) => choose(e.target.checked ? houseKind : "none")} />
               <span className="text-white text-sm">
-                Pick up at an address <span className="text-[#FCC300]">+{formatCents(door.pickup ? pickupFee : settings.doorService.pickupCents)}</span>
-                <span className="text-[#A1A1AA] text-xs block">We collect the customer at their address instead of the Volt office.</span>
+                {houseText[0]} <span className="text-[#FCC300]">+{formatCents(houseCents)}</span>
+                <span className="text-[#A1A1AA] text-xs block">{houseText[1]}</span>
               </span>
             </label>
-            {door.pickup && (
-              <div className="pl-7">
-                <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Pickup address *</Label>
-                <Input value={door.pickupAddress} placeholder="Street, city, ZIP" className={inputCls}
-                  onChange={(e) => { setDoor((d) => ({ ...d, pickupAddress: e.target.value })); touch(); }} />
-                {canCustomize && (
-                  <FeeOverride value={pickupFeeInput} usualCents={initial.door?.pickupFeeCents || settings.doorService.pickupCents}
-                    onChange={(v) => { setPickupFeeInput(v); touch(); }} />
-                )}
-              </div>
-            )}
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input type="checkbox" checked={door.dropoff} className="w-4 h-4 mt-0.5 accent-[#FCC300] flex-shrink-0"
-                onChange={(e) => { setDoor((d) => ({ ...d, dropoff: e.target.checked })); touch(); }} />
-              <span className="text-white text-sm">
-                Drop off at an address <span className="text-[#FCC300]">+{formatCents(door.dropoff ? dropoffFee : settings.doorService.dropoffCents)}</span>
-                <span className="text-[#A1A1AA] text-xs block">We take the customer to their address instead of the Volt office.</span>
-              </span>
-            </label>
-            {door.dropoff && (
-              <div className="pl-7 space-y-2">
+            {houseOn && (
+              <div className="pl-7 space-y-4">
                 {door.pickup && (
+                  <AddressFields label={door.dropoff && door.sameAddress ? "Home address" : "Pickup address"} value={door.pickupAddr}
+                    onChange={(up) => { setDoor((d) => ({ ...d, pickupAddr: up(d.pickupAddr) })); touch(); }} />
+                )}
+                {door.pickup && door.dropoff && (
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" checked={sameAddress} className="w-4 h-4 accent-[#FCC300]"
-                      onChange={(e) => { setSameAddress(e.target.checked); touch(); }} />
-                    <span className="text-white text-sm">Same as the pickup address</span>
+                    <input type="checkbox" checked={!door.sameAddress} className="w-4 h-4 accent-[#FCC300]"
+                      onChange={(e) => { setDoor((d) => ({ ...d, sameAddress: !e.target.checked })); touch(); }} />
+                    <span className="text-white text-sm">Drop off at a different address</span>
                   </label>
                 )}
-                {!(door.pickup && sameAddress) && (
-                  <div>
-                    <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Drop-off address *</Label>
-                    <Input value={door.dropoffAddress} placeholder="Street, city, ZIP" className={inputCls}
-                      onChange={(e) => { setDoor((d) => ({ ...d, dropoffAddress: e.target.value })); touch(); }} />
+                {door.dropoff && !(door.pickup && door.sameAddress) && (
+                  <AddressFields label="Drop-off address" value={door.dropoffAddr}
+                    onChange={(up) => { setDoor((d) => ({ ...d, dropoffAddr: up(d.dropoffAddr) })); touch(); }} />
+                )}
+                {search.roundTrip && (
+                  <div role="group" aria-label="House service" className="flex flex-wrap items-center gap-2">
+                    {([["both", "Both ways"], ["pickup", "Pickup only"], ["dropoff", "Drop-off only"]] as const).map(([want, label]) => (
+                      <button key={want} type="button" aria-pressed={houseKind === want} onClick={() => choose(want)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          houseKind === want ? "border-[#FCC300] bg-[#FCC300]/15 text-[#FCC300]" : "border-white/10 bg-white/5 text-[#A1A1AA] hover:text-white"
+                        }`}>{label}</button>
+                    ))}
                   </div>
                 )}
-                {canCustomize && (
-                  <FeeOverride value={dropoffFeeInput} usualCents={initial.door?.dropoffFeeCents || settings.doorService.dropoffCents}
+                {canCustomize && door.pickup && (
+                  <FeeOverride label="Pickup fee" value={pickupFeeInput} usualCents={initial.door?.pickupFeeCents || settings.doorService.pickupCents}
+                    onChange={(v) => { setPickupFeeInput(v); touch(); }} />
+                )}
+                {canCustomize && door.dropoff && (
+                  <FeeOverride label="Drop-off fee" value={dropoffFeeInput} usualCents={initial.door?.dropoffFeeCents || settings.doorService.dropoffCents}
                     onChange={(v) => { setDropoffFeeInput(v); touch(); }} />
                 )}
               </div>
+            )}
+            {replacesMuseum && (
+              <p className="text-[#A1A1AA] text-xs">House service takes the place of the {MUSEUM.name} stop on that part of the trip.</p>
             )}
           </div>
         )}
@@ -966,7 +1006,7 @@ export default function StaffBookingForm({
             </div>
           ) : lines.map(([label, cents]) => (
             <div key={label} className="flex justify-between text-sm">
-              <span className="text-[#A1A1AA]">{label}{search.roundTrip ? " · round trip" : ""}</span>
+              <span className="text-[#A1A1AA]">{label}{search.roundTrip && !holidayLegs ? " · round trip" : ""}</span>
               <span className="text-white">{formatCents(cents)}</span>
             </div>
           ))}
@@ -1196,14 +1236,14 @@ export default function StaffBookingForm({
   );
 }
 
-function LegCard({ title, from, to, slot, flight }: {
-  title: string; from: keyof typeof LOCATIONS; to: keyof typeof LOCATIONS; slot: DepartureSlot; flight: string;
+function LegCard({ title, from, to, stop, slot, flight }: {
+  title: string; from: LocationKey; to: LocationKey; stop: BookingSearch["columbusStop"]; slot: DepartureSlot; flight: string;
 }) {
   return (
     <div className="bg-white/3 rounded-xl p-3">
       <div className="text-[#A1A1AA] text-xs uppercase tracking-wider">{title}</div>
       <div className="text-white text-sm font-medium mt-0.5">
-        {LOCATIONS[from].label} → {LOCATIONS[to].label}
+        {placeLabel(from, stop)} → {placeLabel(to, stop)}
       </div>
       <div className="text-[#A1A1AA] text-sm">{formatDate(slot.date ?? "")} · {slotTimes(slot, to)}</div>
       {flight && (
@@ -1245,7 +1285,7 @@ function ReturnLegSearch({ search, onBack, onSearch }: {
       <div>
         <h2 className="text-white text-2xl font-bold mb-1">Change Return Trip</h2>
         <p className="text-[#A1A1AA] text-sm">
-          {LOCATIONS[search.to].label} → {LOCATIONS[search.from].label}
+          {placeLabel(search.to, search.columbusStop)} → {placeLabel(search.from, search.columbusStop)}
         </p>
       </div>
       {search.hasFlight ? (
@@ -1284,10 +1324,10 @@ function ReturnLegSearch({ search, onBack, onSearch }: {
 }
 
 // Owners/managers: this booking's own door fee (blank = the usual fee).
-function FeeOverride({ value, usualCents, onChange }: { value: string; usualCents: number; onChange: (v: string) => void }) {
+function FeeOverride({ label, value, usualCents, onChange }: { label: string; value: string; usualCents: number; onChange: (v: string) => void }) {
   return (
-    <div className="mt-2 flex items-center gap-2 flex-wrap">
-      <Label className="text-[#A1A1AA] text-xs">Fee for this booking $</Label>
+    <div className="flex items-center gap-2 flex-wrap">
+      <Label className="text-[#A1A1AA] text-xs">{label} for this booking $</Label>
       <Input type="number" min={0} step={0.01} value={value} placeholder={(usualCents / 100).toFixed(2)}
         onChange={(e) => onChange(e.target.value)} className={`${inputCls} w-28`} />
       <span className="text-[#A1A1AA] text-xs">Blank = {formatCents(usualCents)}. Owners &amp; managers only.</span>

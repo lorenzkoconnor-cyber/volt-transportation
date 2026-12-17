@@ -21,7 +21,8 @@ import {
   Phone, Mail, Users, MapPin, CreditCard, Banknote, Gift, FileText,
   Pencil, Printer, MessageSquare, History, Undo2, Lock, Trash2, Nfc,
 } from "lucide-react";
-import { HouseTag } from "@/components/admin/TripTags";
+import { legStops } from "@/lib/columbus-stop";
+import { HouseTag, MuseumTag } from "@/components/admin/TripTags";
 import { cashReceivedError } from "@/lib/cash";
 import { canRefundPayment } from "@/lib/refunds";
 import { boosterLabel, withBoosterNote, withoutBoosterNote } from "@/lib/booster";
@@ -298,6 +299,7 @@ export default function ReservationDetailPage() {
                 className="px-2.5 py-1"
               />
               <HouseTag pickup={!!resv.pickup_address} dropoff={!!resv.dropoff_address} className="text-xs px-2.5 py-1" />
+              {resv.columbus_stop === "museum" && <MuseumTag />}
             </div>
             <p className="text-[#A1A1AA] text-sm mt-0.5">
               Booked {formatEasternDateTime(resv.created_at).date} at {formatEasternDateTime(resv.created_at).time}
@@ -464,6 +466,7 @@ export default function ReservationDetailPage() {
               routeMinutes={settings.schedule.toAtl.durationMinutes}
               arriveEarlyMinutes={settings.arriveEarlyMinutes}
               voltAddress={settings.business.address}
+              museum={legStops(resv, trip?.route?.origin_key).museum}
             />
             {resv.return_trip && (
               <TripLegTimeline
@@ -473,6 +476,7 @@ export default function ReservationDetailPage() {
                 routeMinutes={settings.schedule.fromAtl.durationMinutes}
                 arriveEarlyMinutes={settings.arriveEarlyMinutes}
                 voltAddress={settings.business.address}
+                museum={legStops(resv, resv.return_trip.route?.origin_key).museum}
               />
             )}
           </div>

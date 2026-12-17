@@ -22,10 +22,13 @@ import {
   matchDeparturesToFlight,
   shiftDate,
   LOCATIONS,
+  placeLabel,
 } from "@/lib/booking";
 import { formatDateShort } from "@/lib/format";
 import { onlineNoticeRule } from "@/lib/settings";
+import { fareDate, isRegularPriceVan } from "@/lib/holiday";
 import PriceSummary from "./PriceSummary";
+import { HolidayNotice, MuseumNotice } from "./TripNotices";
 
 interface Props {
   search: BookingSearch;
@@ -207,6 +210,10 @@ export default function Step2Departures({
     if (!loading) onChange?.(selectedOutbound, selectedReturn);
   }, [loading, selectedOutbound, selectedReturn, onChange]);
 
+  const tripDates = [
+    fareDate(selectedOutbound?.date ?? search.date, selectedOutbound?.time, search.from),
+    search.roundTrip ? fareDate(selectedReturn?.date ?? search.returnDate, selectedReturn?.time, search.to) : null,
+  ];
   const canProceed =
     selectedOutbound !== null && (!search.roundTrip || selectedReturn !== null);
 
@@ -224,7 +231,7 @@ export default function Step2Departures({
             {search.hasFlight ? "Choose Your Departure" : "Choose Your Airport Time"}
           </h2>
           <p className="text-[#A1A1AA] text-sm">
-            {LOCATIONS[search.from].label} → {LOCATIONS[search.to].label} ·{" "}
+            {placeLabel(search.from, search.columbusStop)} → {placeLabel(search.to, search.columbusStop)} ·{" "}
             {search.hasFlight ? "Matched to your flight" : formatDate(search.date)}
           </p>
         </div>
@@ -327,7 +334,9 @@ export default function Step2Departures({
         </p>
       )}
 
-      <PriceSummary search={search} />
+      {!loading && <MuseumNotice search={search} outbound={selectedOutbound} returnSlot={selectedReturn} />}
+      <HolidayNotice dates={tripDates} />
+      <PriceSummary search={search} legDates={tripDates} />
 
       <Button
         disabled={!canProceed}
@@ -421,7 +430,7 @@ function FlightOptions({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline gap-2 flex-wrap">
                     <span className="text-white font-semibold">{m.slot.displayTime}</span>
-                    <SlotTags slot={m.slot} />
+                    <SlotTags slot={m.slot} from={from} />
                     {otherDay && (
                       <span className="text-[#A1A1AA] text-xs">{formatDateShort(m.departsAt.date)}</span>
                     )}
@@ -565,7 +574,7 @@ function DepartureGrid({
                   <Clock className="w-3 h-3 opacity-70" />
                   <span className="text-sm font-semibold">{toAirport && !leaveFirst && slot.arrivalDisplayTime ? "~" : ""}{primary}</span>
                 </div>
-                <SlotTags slot={slot} />
+                <SlotTags slot={slot} from={toAirport ? "columbus" : "atl"} />
                 {secondary && (
                   <div className="text-[11px] leading-tight opacity-70 my-1">
                     <div>{secondary.label}</div>
@@ -617,10 +626,17 @@ function DepartureGrid({
 }
 
 // ── Owners/managers: custom-time and private departures ──────────────────────
-function SlotTags({ slot }: { slot: DepartureSlot }) {
-  if (!slot.custom && !slot.private) return null;
+function SlotTags({ slot, from }: { slot: DepartureSlot; from: string }) {
+  // A holiday van that stays at the usual price (holiday.ts).
+  const regular = isRegularPriceVan(slot.date, slot.time, from);
+  if (!slot.custom && !slot.private && !regular) return null;
   return (
     <span className="inline-flex items-center justify-center gap-1 flex-wrap">
+      {regular && (
+        <span className="text-[10px] font-semibold text-white bg-emerald-700 px-1.5 py-0.5 rounded whitespace-nowrap">
+          Regular price
+        </span>
+      )}
       {slot.custom && (
         <span className="inline-flex items-center gap-0.5 text-[10px] uppercase tracking-wide text-sky-300 bg-sky-400/10 px-1.5 py-0.5 rounded">
           <Sparkles className="w-2.5 h-2.5" /> Custom
@@ -703,7 +719,7 @@ function CustomDeparture({
           Selected: leaves {LOCATIONS[from].short} {picked.displayTime}
           {picked.date ? ` · ${formatDateShort(picked.date)}` : ""}
           {picked.arrivalDisplayTime ? ` → ~${picked.arrivalDisplayTime} at ${LOCATIONS[to].short}` : ""}
-          <SlotTags slot={picked} />
+          <SlotTags slot={picked} from={from} />
         </p>
       )}
 

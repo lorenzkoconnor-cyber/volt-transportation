@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatCents, formatDateShort, formatEasternDateTime, localDateString } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import ReservationStatusBadge from "@/components/admin/ReservationStatusBadge";
-import { TripTime, HouseTag } from "@/components/admin/TripTags";
+import { TripTime, HouseTag, MuseumTag } from "@/components/admin/TripTags";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { PAYMENT_LABELS, PAYMENT_STYLES, paymentSummary, statusLabel, type PaymentSummary } from "@/lib/reservation-status";
@@ -30,6 +30,7 @@ interface ReservationRow {
   trip: any;
   housePickup: boolean;
   houseDropoff: boolean;
+  museum: boolean;
   pax: number;
   totalCents: number;
   status: string;
@@ -77,7 +78,7 @@ function ReservationsContent() {
       let req = (supabase as any)
         .from("reservations")
         .select(
-          "id, confirmation_number, status, adults, children, total_cents, created_at, pickup_address, dropoff_address, " +
+          "id, confirmation_number, status, adults, children, total_cents, created_at, pickup_address, dropoff_address, columbus_stop, " +
           "payments(method, status, amount_cents, refund_amount_cents, reservation_change_id), " +
           "customer:customers(first_name, last_name, phone), " +
           `trip:trips!reservations_trip_id_fkey${todayOnly ? "!inner" : ""}(departure_date, departure_time, route:routes(name, origin_key, duration_minutes)), ` +
@@ -100,6 +101,7 @@ function ReservationsContent() {
         trip: r.trip,
         housePickup: !!r.pickup_address,
         houseDropoff: !!r.dropoff_address,
+        museum: r.columbus_stop === "museum",
         pax: (r.adults ?? 0) + (r.children ?? 0),
         totalCents: r.total_cents,
         status: r.status,
@@ -268,6 +270,7 @@ function ReservationsContent() {
                         <Clock className="w-3 h-3 ml-1" />{r.trip ? <TripTime trip={r.trip} /> : "—"}
                       </div>
                       {(r.housePickup || r.houseDropoff) && <HouseTag pickup={r.housePickup} dropoff={r.houseDropoff} className="mt-1" />}
+                      {r.museum && <MuseumTag className="mt-1" />}
                     </div>
                     <div className="col-span-1 flex justify-center">
                       <span className="flex items-center gap-1 text-[#A1A1AA] text-sm">

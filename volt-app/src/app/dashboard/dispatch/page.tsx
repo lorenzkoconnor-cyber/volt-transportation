@@ -7,7 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { formatTime12h, localDateString } from "@/lib/format";
 import {
   Users, Truck, Clock, ChevronRight, CheckCircle2, AlertTriangle,
-  Plus, Loader2, X, Trash2, Pencil, Lock, Sparkles,
+  Plus, Loader2, X, Trash2, Pencil, Lock, Sparkles, Crown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,9 @@ import MergeBar from "@/components/admin/MergeBar";
 import { countTrips, loadMerges, mergePartner, type TripMerge } from "@/lib/trip-merge";
 import { addDays } from "@/lib/calendar";
 import LiveBoard from "@/components/admin/LiveBoard";
-import { TripTime, HouseTag } from "@/components/admin/TripTags";
+import { VipCard, VipTripModal } from "@/components/admin/VipTrips";
+import { fetchVipTrips, type VipTrip } from "@/lib/vip";
+import { TripTime, HouseTag, MuseumTag } from "@/components/admin/TripTags";
 import { fetchTripTags, type HouseStops } from "@/lib/house-stops";
 import {
   driverOptions, joinRuns, runWindow, type DayChange, type DriverOption, type OtherRun, type RunWindow, type WeeklyWindow,
@@ -63,6 +65,8 @@ export default function DispatchPage() {
   const [nearby, setNearby] = useState<any[]>([]);   // this day and the days either side, for merging
   const [merges, setMerges] = useState<TripMerge[]>([]);
   const [house, setHouse] = useState<Record<string, HouseStops>>({});
+  const [vips, setVips] = useState<VipTrip[]>([]);
+  const [vipModal, setVipModal] = useState<{ trip: VipTrip | null } | null>(null);
   const [routes, setRoutes] = useState<any[]>([]);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
@@ -95,7 +99,7 @@ export default function DispatchPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [tripsRes, routesRes, vehiclesRes, driversRes, nearRes, weeklyRes, daysRes, settingsRes] = await Promise.all([
+    const [tripsRes, routesRes, vehiclesRes, driversRes, nearRes, weeklyRes, daysRes, settingsRes, vip] = await Promise.all([
       sb.from("trips")
         .select(
           "id, route_id, departure_date, departure_time, total_capacity, seats_booked, status, notes, is_custom, is_private, " +
@@ -116,8 +120,11 @@ export default function DispatchPage() {
       sb.from("employee_availability_days").select("employee_id, avail_date, kind, start_time, end_time")
         .gte("avail_date", addDays(date, -2)).lte("avail_date", addDays(date, 2)),
       sb.from("booking_settings").select("driver_max_shift_hours").maybeSingle(),
+      fetchVipTrips(date, date),
     ]);
     setTrips(tripsRes.data ?? []);
+    setVips(vip.trips);
+    if (vip.error) setError(vip.error);
     setNearby(nearRes.data ?? []);
     setMerges(await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
     setHouse((await fetchTripTags((tripsRes.data ?? []).map((t: any) => t.id))).house);
@@ -333,6 +340,11 @@ export default function DispatchPage() {
             />
             Show empty departures
           </label>
+          {isOwner && (
+            <Button size="sm" onClick={() => setVipModal({ trip: null })} className="bg-[#7E22CE] hover:bg-[#9333EA] text-white font-semibold">
+              <Crown className="w-4 h-4 mr-1" /> Add VIP Trip
+            </Button>
+          )}
           {canSchedule && (
             <Button variant="outline" size="sm" onClick={() => { setAddPrivate(false); setShowAdd(true); }}
               className="border-white/15 text-white hover:bg-white/5">
@@ -351,6 +363,17 @@ export default function DispatchPage() {
 
       {/* Live board: where each van is right now (today only, office) */}
       {canAssign && date === localDateString() && <LiveBoard />}
+
+      {/* VIP Suburban trips */}
+      {!loading && vips.length > 0 && (
+        <div className="space-y-3">
+          {vips.map((v) => <VipCard key={v.id} trip={v} onEdit={isOwner ? () => setVipModal({ trip: v }) : undefined} />)}
+        </div>
+      )}
+      {vipModal && (
+        <VipTripModal trip={vipModal.trip} defaultDate={date}
+          onClose={() => setVipModal(null)} onSaved={() => { setVipModal(null); load(); }} />
+      )}
 
       {/* Dispatch cards */}
       {loading ? (
@@ -390,6 +413,7 @@ export default function DispatchPage() {
                         <TripTime trip={dep} merged={!!mergePartner(dep.id, merges)} className="text-white font-bold text-lg" subClassName="text-sm" />
                         <span className="text-[#A1A1AA] text-sm">{dep.route?.name}</span>
                         <HouseTag count={(house[dep.id]?.pickups ?? 0) + (house[dep.id]?.dropoffs ?? 0)} />
+                        <MuseumTag count={house[dep.id]?.museum ?? 0} />
                         {dep.is_custom && (
                           <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-sky-300 bg-sky-400/10 px-1.5 py-0.5 rounded"
                             title="Off the regular schedule — not shown on the website">

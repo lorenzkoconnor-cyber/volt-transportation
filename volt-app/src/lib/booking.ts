@@ -1,6 +1,8 @@
 // ─── Volt Transportation Booking Logic ────────────────────────────────────────
 
 import { BOOSTER_FEE_CENTS, boosterFeeCents, clampBoosters } from "@/lib/booster";
+import type { ColumbusStop } from "@/lib/columbus-stop";
+import { fareDollars, holidayDatesFor, holidayFareLines, holidayLegCount } from "@/lib/holiday";
 
 // The original fares. Live prices come from Dashboard → Settings
 // (src/lib/settings.ts); these are the defaults and the prices of any booking
@@ -48,6 +50,26 @@ export const LOCATIONS = {
 
 export type LocationKey = keyof typeof LOCATIONS;
 
+// The From / To menus. The Infantry Museum is the Columbus end of the trip, on
+// the same vans, so it's kept as from/to "columbus" + columbusStop "museum".
+export const PLACES = { columbus: LOCATIONS.columbus.label, museum: "National Infantry Museum", atl: LOCATIONS.atl.label } as const;
+export type PlaceKey = keyof typeof PLACES;
+
+export const placeKey = (loc: LocationKey, stop?: ColumbusStop): PlaceKey =>
+  loc === "columbus" && stop === "museum" ? "museum" : loc;
+export const placeLabel = (loc: LocationKey, stop?: ColumbusStop): string => PLACES[placeKey(loc, stop)];
+
+/** A menu pick. The other end becomes the airport, or Columbus when the airport is picked. */
+export function pickPlace(end: "from" | "to", place: PlaceKey, stop?: ColumbusStop): { from: LocationKey; to: LocationKey; columbusStop: ColumbusStop } {
+  const loc: LocationKey = place === "atl" ? "atl" : "columbus";
+  const other: LocationKey = loc === "atl" ? "columbus" : "atl";
+  return {
+    from: end === "from" ? loc : other,
+    to: end === "from" ? other : loc,
+    columbusStop: place === "atl" ? stop ?? "office" : place === "museum" ? "museum" : "office",
+  };
+}
+
 export interface BookingSearch {
   from: LocationKey;
   to: LocationKey;
@@ -59,6 +81,7 @@ export interface BookingSearch {
   extraBags: number;
   boosterSeats?: number; // child booster seats asked for (see booster.ts)
   roundTrip: boolean;
+  columbusStop?: ColumbusStop; // where they get on / off in Columbus (default: Volt's office)
   // Flight mode: when on, flight dates drive `date` / `returnDate` and step 2
   // only offers departures that fit the flight(s).
   hasFlight: boolean;
@@ -366,10 +389,11 @@ export function bookingFlights(search: BookingSearch, outbound: DepartureSlot, r
 // Military Discount to the whole booking — do this only when the customer's
 // account is verified (checked server-side). Prices and the discount amount
 // come from Dashboard → Settings (`pricing`, `militaryAmount` in dollars); they
-// default to the original prices and $10.
+// default to the original prices and $10. `legDates` = the departure dates picked
+// (defaults to the dates searched), for the $200 holiday seats (holiday.ts).
 export function calcPrice(
   search: BookingSearch,
-  opts: { militaryDiscount?: boolean; pricing?: { adult: number; child: number; pet: number; extraBag: number }; militaryAmount?: number } = {},
+  opts: { militaryDiscount?: boolean; pricing?: { adult: number; child: number; pet: number; extraBag: number }; militaryAmount?: number; legDates?: (string | null | undefined)[] } = {},
 ): PriceBreakdown {
   const P = opts.pricing ?? PRICING;
   const amount = opts.militaryAmount ?? MILITARY_DISCOUNT_AMOUNT;
@@ -378,7 +402,10 @@ export function calcPrice(
   const petTotal = search.pets * P.pet;
   const extraBagTotal = search.extraBags * P.extraBag;
   const oneWaySubtotal = adultTotal + childTotal + petTotal + extraBagTotal;
-  const subtotal = search.roundTrip ? oneWaySubtotal * 2 : oneWaySubtotal;
+  const legs = search.roundTrip ? 2 : 1;
+  const legDates = (opts.legDates ?? [search.date, search.returnDate]).slice(0, legs);
+  const holidayLegs = holidayLegCount(legDates, holidayDatesFor(legDates));
+  const subtotal = fareDollars(search, P, legs, holidayLegs);
 
   const subtotalCents = Math.round(subtotal * 100);
   const militaryDiscount = !!opts.militaryDiscount && amount > 0;
@@ -388,12 +415,14 @@ export function calcPrice(
   const boosterCents = boosterFeeCents(boosters);
   const totalCents = subtotalCents - discountCents + boosterCents;
 
-  const lines: { label: string; amount: number }[] = [];
-  if (search.adults > 0) lines.push({ label: `${search.adults} Adult${search.adults > 1 ? "s" : ""} × $${money(P.adult)}`, amount: adultTotal });
-  if (search.children > 0) lines.push({ label: `${search.children} Child${search.children > 1 ? "ren" : ""} × $${money(P.child)}`, amount: childTotal });
-  if (search.pets > 0) lines.push({ label: `${search.pets} Pet${search.pets > 1 ? "s" : ""} × $${money(P.pet)}`, amount: petTotal });
-  if (search.extraBags > 0) lines.push({ label: `${search.extraBags} Extra Bag${search.extraBags > 1 ? "s" : ""} × $${money(P.extraBag)}`, amount: extraBagTotal });
-  if (search.roundTrip) lines.push({ label: "Round Trip (×2)", amount: oneWaySubtotal });
+  const lines: { label: string; amount: number }[] = holidayLegs ? holidayFareLines(search, P, legs, holidayLegs) : [];
+  if (!holidayLegs) {
+    if (search.adults > 0) lines.push({ label: `${search.adults} Adult${search.adults > 1 ? "s" : ""} × $${money(P.adult)}`, amount: adultTotal });
+    if (search.children > 0) lines.push({ label: `${search.children} Child${search.children > 1 ? "ren" : ""} × $${money(P.child)}`, amount: childTotal });
+    if (search.pets > 0) lines.push({ label: `${search.pets} Pet${search.pets > 1 ? "s" : ""} × $${money(P.pet)}`, amount: petTotal });
+    if (search.extraBags > 0) lines.push({ label: `${search.extraBags} Extra Bag${search.extraBags > 1 ? "s" : ""} × $${money(P.extraBag)}`, amount: extraBagTotal });
+    if (search.roundTrip) lines.push({ label: "Round Trip (×2)", amount: oneWaySubtotal });
+  }
   if (boosters > 0) lines.push({ label: `${boosters} Booster Seat${boosters > 1 ? "s" : ""} × $${money(BOOSTER_FEE_CENTS / 100)}`, amount: boosterCents / 100 });
 
   return {

@@ -5,17 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { ArrowRight, ArrowLeftRight } from "lucide-react";
-import { type BookingSearch, type FlightInfo, LOCATIONS, flightDirection } from "@/lib/booking";
+import { type BookingSearch, type FlightInfo, type PlaceKey, PLACES, calcPrice, flightDirection, money, pickPlace, placeKey, placeLabel } from "@/lib/booking";
 import { localDateString } from "@/lib/format";
 import { earliestOnlineDateFrom, onlineNoticeRule } from "@/lib/settings";
 import { useAppSettings } from "@/context/SettingsContext";
 import FlightFields from "./FlightFields";
 import ChoiceSwitch from "./ChoiceSwitch";
-
-const LOCATION_LABELS: Record<string, string> = {
-  columbus: "Volt Columbus",
-  atl: "Hartsfield-Jackson Airport",
-};
+import { HolidayNotice, museumRule } from "./TripNotices";
 
 interface Props {
   initial: BookingSearch;
@@ -42,6 +38,11 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
   const { business } = appSettings;
   // Leaving Columbus, some departures stay bookable online today (settings.alwaysOpen).
   const today = staff ? localDateString() : earliestOnlineDateFrom(appSettings, search.from);
+
+  // The days travelled, as far as we know yet (step 2 picks the exact van).
+  const tripDates = search.hasFlight
+    ? [search.outboundFlight.date, search.roundTrip ? search.returnFlight.date : null]
+    : [search.date, search.roundTrip ? search.returnDate : null];
 
   // Switching flight mode on/off carries the dates already chosen across
   // (travel dates ⇄ flight dates) so the rider doesn't re-enter them.
@@ -78,15 +79,8 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
   const swapLocations = () =>
     setSearch((prev) => ({ ...prev, from: prev.to, to: prev.from }));
 
-  const handleFrom = (v: string | null) => {
-    if (!v) return;
-    if (v === search.to) setSearch((prev) => ({ ...prev, from: v as "columbus" | "atl", to: prev.from as "columbus" | "atl" }));
-    else set("from", v as "columbus" | "atl");
-  };
-  const handleTo = (v: string | null) => {
-    if (!v) return;
-    if (v === search.from) setSearch((prev) => ({ ...prev, to: v as "columbus" | "atl", from: prev.to as "columbus" | "atl" }));
-    else set("to", v as "columbus" | "atl");
+  const handlePlace = (end: "from" | "to") => (v: string | null) => {
+    if (v) setSearch((prev) => ({ ...prev, ...pickPlace(end, v as PlaceKey, prev.columbusStop) }));
   };
   const handleAdults = (v: string | null) => { if (v) set("adults", Number(v)); };
   const handleChildren = (v: string | null) => { if (v !== null) set("children", Number(v)); };
@@ -159,14 +153,14 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
       <div className="flex flex-col sm:flex-row sm:items-end sm:gap-2">
         <div className="flex-1 min-w-0">
           <Label className="text-[#A1A1AA] text-xs mb-2 block">From</Label>
-          <Select value={search.from} onValueChange={handleFrom}>
+          <Select value={placeKey(search.from, search.columbusStop)} onValueChange={handlePlace("from")}>
             <SelectTrigger className="w-full bg-white/5 border-white/10 text-white h-12 rounded-xl">
-              <span className="flex-1 min-w-0 text-left text-sm truncate">{LOCATION_LABELS[search.from] ?? search.from}</span>
+              <span className="flex-1 min-w-0 text-left text-sm truncate">{placeLabel(search.from, search.columbusStop)}</span>
             </SelectTrigger>
             <SelectContent className="bg-[#171717] border-white/10">
-              {Object.entries(LOCATIONS).map(([key, loc]) => (
-                <SelectItem key={key} value={key} className="text-white focus:bg-white/10">
-                  {loc.label}
+              {Object.entries(PLACES).map(([key, label]) => (
+                <SelectItem key={key} value={key} className="text-white focus:bg-white/10 focus:**:text-white!">
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -185,20 +179,22 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
 
         <div className="flex-1 min-w-0">
           <Label className="text-[#A1A1AA] text-xs mb-2 block">To</Label>
-          <Select value={search.to} onValueChange={handleTo}>
+          <Select value={placeKey(search.to, search.columbusStop)} onValueChange={handlePlace("to")}>
             <SelectTrigger className="w-full bg-white/5 border-white/10 text-white h-12 rounded-xl">
-              <span className="flex-1 min-w-0 text-left text-sm truncate">{LOCATION_LABELS[search.to] ?? search.to}</span>
+              <span className="flex-1 min-w-0 text-left text-sm truncate">{placeLabel(search.to, search.columbusStop)}</span>
             </SelectTrigger>
             <SelectContent className="bg-[#171717] border-white/10">
-              {Object.entries(LOCATIONS).map(([key, loc]) => (
-                <SelectItem key={key} value={key} className="text-white focus:bg-white/10">
-                  {loc.label}
+              {Object.entries(PLACES).map(([key, label]) => (
+                <SelectItem key={key} value={key} className="text-white focus:bg-white/10 focus:**:text-white!">
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
       </div>
+
+      {search.columbusStop === "museum" && <p className="text-[#A1A1AA] text-xs -mt-3">{museumRule(search)}</p>}
 
       {/* Round trip + flight toggles */}
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
@@ -273,6 +269,8 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
         </div>
       )}
 
+      <HolidayNotice dates={tripDates} />
+
       {/* Passenger counts */}
       <div>
         <Label className="text-[#A1A1AA] text-xs mb-3 block">Passengers & Add-ons</Label>
@@ -291,7 +289,7 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
                 </SelectTrigger>
                 <SelectContent className="bg-[#171717] border-white/10">
                   {field.opts.map((n) => (
-                    <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10">{n}</SelectItem>
+                    <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10 focus:**:text-white!">{n}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -305,7 +303,7 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
         <div>
           <p className="text-[#A1A1AA] text-xs">Estimated total</p>
           <p className="text-white font-bold text-lg">
-            ${(search.adults * 59 + search.children * 49 + search.pets * 25 + search.extraBags * 10) * (search.roundTrip ? 2 : 1)}
+            ${money(calcPrice({ ...search, boosterSeats: 0 }, { pricing: appSettings.pricing, legDates: tripDates }).total)}
           </p>
         </div>
         <p className="text-[#A1A1AA] text-xs max-w-[160px] text-right">

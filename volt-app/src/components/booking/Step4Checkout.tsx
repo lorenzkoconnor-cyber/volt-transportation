@@ -38,6 +38,8 @@ import { codeDiscountCents, codeLabel, type DiscountCodeTerms } from "@/lib/disc
 import { trackBeginCheckout, trackPurchase, type TripItem } from "@/lib/analytics";
 import { readAttribution } from "@/lib/attribution";
 import { useAuth } from "@/context/AuthContext";
+import { museumSummary } from "./TripNotices";
+import { fareDate } from "@/lib/holiday";
 import { useAppSettings } from "@/context/SettingsContext";
 import TipPicker from "./TipPicker";
 import HeardFromPicker from "./HeardFromPicker";
@@ -111,6 +113,9 @@ function TripSummary({
                 label: "Return",
                 value: `${LOCATIONS[search.to].short} → ${LOCATIONS[search.from].short} · ${formatDate(returnSlot.date || search.returnDate)} · ${slotTimes(returnSlot, search.from)}`,
               }]
+            : []),
+          ...(museumSummary(search, outbound, returnSlot)
+            ? [{ label: "Columbus Stop", value: museumSummary(search, outbound, returnSlot) }]
             : []),
           ...(returnSlot && search.hasFlight
             ? [{ label: "Return Flight", value: flightSummary(search.returnFlight, flightDirection(search.to)) }]
@@ -886,7 +891,13 @@ export default function Step4Checkout({
   const { customer } = useAuth();
   const settings = useAppSettings();
   const militaryOn = settings.military.enabled;
-  const priceOpts = { pricing: settings.pricing, militaryAmount: settings.military.amount };
+  const priceOpts = {
+    pricing: settings.pricing, militaryAmount: settings.military.amount,
+    legDates: [
+      fareDate(outbound.date || search.date, outbound.time, search.from),
+      returnSlot ? fareDate(returnSlot.date || search.returnDate, returnSlot.time, search.to) : null,
+    ],
+  };
 
   // While the program is switched off in Settings nobody gets the discount
   // (the server prices it the same way).
@@ -1027,6 +1038,7 @@ export default function Step4Checkout({
         primaryPassenger: primary,
         additionalPassengers,
         specialNotes,
+        columbusStop: search.columbusStop ?? "office",
         flights: bookingFlights(search, outbound, returnSlot),
         militaryDiscountRequested,
         discountCode,

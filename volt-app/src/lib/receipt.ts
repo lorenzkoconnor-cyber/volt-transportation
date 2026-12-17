@@ -4,6 +4,8 @@
 
 import { createAdminDb } from "@/lib/checkout";
 import { snapshotPricing } from "@/lib/settings";
+import { holidayFareLines, holidayLegCount, tripFareDate } from "@/lib/holiday";
+import { riderLeg } from "@/lib/columbus-stop";
 import { codeLabel } from "@/lib/discount-codes";
 import { reservationBalance } from "@/lib/staff-pricing";
 
@@ -56,8 +58,8 @@ export async function loadReceipt(token: string): Promise<ReceiptData | null> {
     .from("reservations")
     .select(
       "*, customer:customers(first_name, last_name, phone, email), " +
-      "trip:trips!reservations_trip_id_fkey(id, departure_date, departure_time, route:routes(origin_label, destination_label)), " +
-      "return_trip:trips!reservations_return_trip_id_fkey(id, departure_date, departure_time, route:routes(origin_label, destination_label)), " +
+      "trip:trips!reservations_trip_id_fkey(id, departure_date, departure_time, route:routes(origin_key, origin_label, destination_label, duration_minutes)), " +
+      "return_trip:trips!reservations_return_trip_id_fkey(id, departure_date, departure_time, route:routes(origin_key, origin_label, destination_label, duration_minutes)), " +
       "reservation_passengers(name, is_primary, created_at), " +
       "reservation_flights(leg, direction, airline, flight_number, terminal, flight_date, flight_time), " +
       "payments(method, status, amount_cents, refund_amount_cents, reservation_change_id, is_tip, created_at, captured_at), " +
@@ -70,12 +72,17 @@ export async function loadReceipt(token: string): Promise<ReceiptData | null> {
   const flights = r.reservation_flights ?? [];
   const leg = (label: string, t: any, legKey: string): ReceiptLeg => {
     const f = flights.find((x: any) => x.leg === legKey);
+    // Infantry Museum riders see the museum and the time the van is there.
+    const at = t ? riderLeg(r, {
+      originKey: t.route?.origin_key, date: t.departure_date, time: t.departure_time,
+      from: t.route?.origin_label ?? "", to: t.route?.destination_label ?? "", driveMinutes: t.route?.duration_minutes,
+    }) : { from: "", to: "", date: "", time: "" };
     return {
       label,
-      from: t?.route?.origin_label ?? "",
-      to: t?.route?.destination_label ?? "",
-      date: t?.departure_date ?? "",
-      time: t?.departure_time ?? "",
+      from: at.from,
+      to: at.to,
+      date: at.date,
+      time: at.time,
       flight: f
         ? { airline: f.airline, number: f.flight_number, terminal: f.terminal, date: f.flight_date, time: f.flight_time, departing: f.direction === "departing" }
         : null,
@@ -88,7 +95,7 @@ export async function loadReceipt(token: string): Promise<ReceiptData | null> {
 
   // Line items from the party at the prices the booking was made at (× 2 for
   // round trips). Anything that doesn't add up falls back to one subtotal line.
-  const { pricing: P } = snapshotPricing(r.pricing_snapshot);
+  const { pricing: P, holidayDates } = snapshotPricing(r.pricing_snapshot);
   const usd = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
   const mult = roundTrip ? 2 : 1;
   const rt = roundTrip ? " · round trip" : "";
@@ -96,10 +103,16 @@ export async function loadReceipt(token: string): Promise<ReceiptData | null> {
   const add = (n: number, one: string, many: string, price: number) => {
     if (n > 0) items.push({ label: `${n} ${n === 1 ? one : many} × ${usd(price)}${rt}`, cents: Math.round(n * price * 100 * mult) });
   };
-  add(r.adults, "Adult", "Adults", P.adult);
-  add(r.children, "Child", "Children", P.child);
-  add(r.pets, "Pet", "Pets", P.pet);
-  add(r.extra_bags, "Extra Bag", "Extra Bags", P.extraBag);
+  const holidayLegs = holidayLegCount([tripFareDate(r.trip), roundTrip ? tripFareDate(r.return_trip) : null], holidayDates);
+  if (holidayLegs) {
+    const party = { adults: r.adults, children: r.children, pets: r.pets, extraBags: r.extra_bags };
+    items.push(...holidayFareLines(party, P, mult, holidayLegs).map((l) => ({ label: l.label, cents: Math.round(l.amount * 100) })));
+  } else {
+    add(r.adults, "Adult", "Adults", P.adult);
+    add(r.children, "Child", "Children", P.child);
+    add(r.pets, "Pet", "Pets", P.pet);
+    add(r.extra_bags, "Extra Bag", "Extra Bags", P.extraBag);
+  }
   const lines = items.reduce((n, l) => n + l.cents, 0) === r.subtotal_cents
     ? items
     : [{ label: "Fare", cents: r.subtotal_cents }];

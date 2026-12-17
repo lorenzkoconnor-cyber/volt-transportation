@@ -7,6 +7,7 @@
 
 import { MILITARY_DISCOUNT_AMOUNT, PRICING } from "@/lib/booking";
 import { earliestOnlineDate, easternToday } from "@/lib/format";
+import { holidayDatesFor } from "@/lib/holiday";
 
 export interface Pricing {
   adult: number;    // dollars
@@ -81,7 +82,7 @@ export const DEFAULT_ALWAYS_OPEN_TIMES = ["06:00", "08:00", "10:00", "12:00", "1
 export const DEFAULT_SETTINGS: AppSettings = {
   pricing: { ...PRICING },
   military: { enabled: true, amount: MILITARY_DISCOUNT_AMOUNT },
-  business: business("(706) 530-5896", "support@contactvolt.com", "3885 Miller Road, Suite C", "Columbus, GA 31909", "Mon–Sat · 4:00 AM – 12:00 AM · Sun: open for booked trips only"),
+  business: business("(706) 530-5896", "support@contactvolt.com", "3885 Miller Road, Suite C", "Columbus, GA 31909", "Mon–Sat · 6:00 AM – 8:00 PM · Sun: open for booked trips only"),
   arriveEarlyMinutes: 20,
   onlineCutoffMinutes: 720,
   alwaysOpen: { times: [...DEFAULT_ALWAYS_OPEN_TIMES], cutoffMinutes: 720 }, // no early exception since 2026-11-29
@@ -186,21 +187,25 @@ export interface PricingSnapshot {
   pet_cents: number;
   extra_bag_cents: number;
   military_amount_cents: number;
+  holiday_dates?: string[];  // trip dates charged at the $200 holiday seat price (holiday.ts)
   military_percent?: number; // bookings made while the discount was a percentage
 }
 
-export function snapshotFrom(s: AppSettings): PricingSnapshot {
+/** `legDates` = the booking's departure dates, to record which were sold at the holiday price. */
+export function snapshotFrom(s: AppSettings, legDates: (string | null | undefined)[] = []): PricingSnapshot {
+  const holidayDates = holidayDatesFor(legDates);
   return {
     adult_cents: Math.round(s.pricing.adult * 100),
     child_cents: Math.round(s.pricing.child * 100),
     pet_cents: Math.round(s.pricing.pet * 100),
     extra_bag_cents: Math.round(s.pricing.extraBag * 100),
     military_amount_cents: Math.round(s.military.amount * 100),
+    ...(holidayDates.length ? { holiday_dates: holidayDates } : {}),
   };
 }
 
 /** A booking's prices. Bookings made before snapshots existed used the original prices. */
-export function snapshotPricing(snap: Partial<PricingSnapshot> | null | undefined): { pricing: Pricing; militaryAmount: number } {
+export function snapshotPricing(snap: Partial<PricingSnapshot> | null | undefined): { pricing: Pricing; militaryAmount: number; holidayDates: string[] } {
   return {
     pricing: {
       adult: num(snap?.adult_cents, PRICING.adult * 100) / 100,
@@ -210,6 +215,7 @@ export function snapshotPricing(snap: Partial<PricingSnapshot> | null | undefine
     },
     // Older snapshots stored a percentage; they're settled at the flat amount.
     militaryAmount: num(snap?.military_amount_cents, MILITARY_DISCOUNT_AMOUNT * 100) / 100,
+    holidayDates: Array.isArray(snap?.holiday_dates) ? snap.holiday_dates : [],
   };
 }
 

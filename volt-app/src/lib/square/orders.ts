@@ -15,6 +15,8 @@
 // checkout whose amount doesn't match its order, and Volt refuses to send a
 // cart that doesn't add up.
 
+import { HOLIDAY_SEAT } from "../holiday.ts";
+
 export interface OrderPricing { adult: number; child: number; pet: number; extraBag: number } // dollars
 
 export interface OrderReservation {
@@ -33,6 +35,7 @@ export interface OrderReservation {
   totalCents: number;            // subtotal − discount + door fees + boosters + tip
   discountLabel: string | null;  // "Military Discount", "Discount code SPRING10", …
   pricing: OrderPricing;         // the booking's own prices (pricing_snapshot)
+  holidayLegs?: [boolean, boolean]; // outbound / return sold at the holiday seat price
   outboundLabel: string;         // "Columbus → ATL · Oct 22, 8:00 AM"
   returnLabel: string | null;
 }
@@ -103,15 +106,18 @@ export function buildSquareOrder(r: OrderReservation, charge: OrderCharge): Buil
 function ticketLines(r: OrderReservation): BuiltLine[] {
   const legs: { tag: string; label: string }[] = [{ tag: r.isRoundTrip ? " (Outbound)" : "", label: r.outboundLabel }];
   if (r.isRoundTrip) legs.push({ tag: " (Return)", label: r.returnLabel ?? "Return trip" });
-  const items: [string, number, number][] = [
+  const seats: [string, number, number][] = [
     ["Adult ticket", r.adults, cents(r.pricing.adult)],
     ["Child ticket", r.children, cents(r.pricing.child)],
+  ];
+  const holidaySeats: [string, number, number][] = [["Holiday seat", r.adults + r.children, cents(HOLIDAY_SEAT)]];
+  const extras: [string, number, number][] = [
     ["Pet fee", r.pets, cents(r.pricing.pet)],
     ["Extra bag", r.extraBags, cents(r.pricing.extraBag)],
   ];
   const lines: BuiltLine[] = [];
-  for (const leg of legs) {
-    for (const [name, qty, unit] of items) {
+  for (const [i, leg] of legs.entries()) {
+    for (const [name, qty, unit] of [...(r.holidayLegs?.[i] ? holidaySeats : seats), ...extras]) {
       if (qty > 0 && unit > 0) lines.push({ name: `${name}${leg.tag}`, quantity: qty, unitCents: unit, variation: leg.label });
     }
   }

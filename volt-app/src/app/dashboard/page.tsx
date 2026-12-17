@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { countTrips, loadMerges, mergePartner } from "@/lib/trip-merge";
-import { TripTime, HouseTag, MergedTag } from "@/components/admin/TripTags";
+import { TripTime, HouseTag, MergedTag, MuseumTag } from "@/components/admin/TripTags";
 import { fetchTripTags } from "@/lib/house-stops";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -27,6 +27,7 @@ interface DashTrip {
   id: string;
   trip: any;           // for <TripTime>
   houseStops: number;
+  museum: number;
   merged: boolean;
   route: string;
   passengers: number;
@@ -138,6 +139,7 @@ export default function AdminDashboardPage() {
           id: t.id,
           trip: t,
           houseStops: (house[t.id]?.pickups ?? 0) + (house[t.id]?.dropoffs ?? 0),
+          museum: house[t.id]?.museum ?? 0,
           merged: !!mergePartner(t.id, merges),
           route: t.route?.name ?? "—",
           passengers: t.seats_booked,
@@ -260,6 +262,7 @@ export default function AdminDashboardPage() {
                           <TripTime trip={trip.trip} merged={trip.merged} className="text-white font-semibold text-sm" />
                           <span className="text-[#A1A1AA] text-sm truncate">{trip.route}</span>
                           <HouseTag count={trip.houseStops} />
+                          <MuseumTag count={trip.museum} />
                           {trip.merged && <MergedTag />}
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-[#A1A1AA] flex-wrap">

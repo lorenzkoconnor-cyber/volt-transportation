@@ -8,6 +8,7 @@ import {
 import { CODE_ERRORS } from "@/lib/discount-codes";
 import { easternInstant } from "@/lib/staff-pricing";
 import { loadAppSettings } from "@/lib/settings-server";
+import { tripFareDate } from "@/lib/holiday";
 import { onlineCutoffFor, onlineNoticeRule, snapshotFrom } from "@/lib/settings";
 import { rateLimit, breakerTripped, recordFailure, DISCOUNT_BREAKER, DISCOUNT_PAUSED_ERROR } from "@/lib/rate-limit";
 
@@ -87,12 +88,15 @@ export async function POST(request: NextRequest) {
       code = found.row;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const legDates = tripIds.map((id) => tripFareDate((trips ?? []).find((x: any) => x.id === id) as any));
     const price = priceCheckout(
       payload,
       !code && !!body.militaryDiscountRequested,
       customer?.military_status ?? null,
       code ? codeTerms(code) : null,
       settings,
+      legDates,
     );
     if ("error" in price) {
       return NextResponse.json({ error: price.error }, { status: 400 });
@@ -114,7 +118,7 @@ export async function POST(request: NextRequest) {
         is_military: price.isMilitary,
         military_discount_pending: price.militaryDiscountPending,
         discount_code_id: code?.id ?? null,
-        pricing_snapshot: snapshotFrom(settings),
+        pricing_snapshot: snapshotFrom(settings, legDates),
       })
       .select("id")
       .single();

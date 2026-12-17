@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, Plane, Users, Car, Coffee, CalendarCheck, MapPin, Phone, Medal, Luggage } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
 import { dollars, type AppSettings } from "@/lib/settings";
+import { MUSEUM } from "@/lib/columbus-stop";
 import { departureHours } from "@/lib/site-copy";
 
 // Search landing page for families flying into ATL for a Fort Moore (formerly Fort Benning)
@@ -56,7 +57,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Where does the shuttle drop us off in Columbus?",
-      answer: `Every trip ends at Volt's lobby, ${s.business.street}, ${s.business.cityLine}. If you'd rather be dropped at your hotel or another address, call ${s.business.phone} to add a drop-off for ${dollars(s.doorService.dropoffCents / 100)}.`,
+      answer: `Every trip stops at Volt's lobby, ${s.business.street}, ${s.business.cityLine}. You can also choose the ${MUSEUM.name}, ${MUSEUM.address}, at no extra charge. If you'd rather be dropped at your hotel or another address, call ${s.business.phone} to add a drop-off for ${dollars(s.doorService.dropoffCents / 100)}.`,
     },
     {
       question: "How much does it cost?",

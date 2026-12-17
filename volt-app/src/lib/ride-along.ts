@@ -14,6 +14,7 @@
 import { createAdminDb, normalizePayload, priceCheckout } from "@/lib/checkout";
 import { getStripeServer } from "@/lib/stripe/server";
 import { loadAppSettings } from "@/lib/settings-server";
+import { HOLIDAY_SEAT, isHoliday, tripFareDate } from "@/lib/holiday";
 import { snapshotFrom } from "@/lib/settings";
 import { easternInstant } from "@/lib/staff-pricing";
 import { LOCATIONS } from "@/lib/booking";
@@ -171,7 +172,10 @@ export async function loadRideAlongPage(token: string): Promise<RideAlongPage | 
   const found = await openSession(sb, token);
   if ("error" in found) return { error: found.error as string };
   const settings = await loadAppSettings();
-  return { trip: tripView(found.session.trip), pricing: settings.pricing, businessPhone: settings.business.phone };
+  // On a holiday every seat is the holiday price (startRideAlongCheckout charges the same).
+  const pricing = isHoliday(tripFareDate(found.session.trip))
+    ? { ...settings.pricing, adult: HOLIDAY_SEAT, child: HOLIDAY_SEAT } : settings.pricing;
+  return { trip: tripView(found.session.trip), pricing, businessPhone: settings.business.phone };
 }
 
 export type StartRideAlong =
@@ -210,7 +214,7 @@ export async function startRideAlongCheckout(token: string, body: any): Promise<
   }
 
   const settings = await loadAppSettings();
-  const price = priceCheckout(payload, false, null, null, settings);
+  const price = priceCheckout(payload, false, null, null, settings, [tripFareDate(trip)]);
   if ("error" in price) return { ok: false, error: price.error };
   if (price.totalCents < 50) return { ok: false, error: "Invalid amount." };
 
@@ -225,7 +229,7 @@ export async function startRideAlongCheckout(token: string, body: any): Promise<
       capture_method: "automatic",
       is_military: false,
       military_discount_pending: false,
-      pricing_snapshot: snapshotFrom(settings),
+      pricing_snapshot: snapshotFrom(settings, [tripFareDate(trip)]),
       ride_along_id: session.id,
     })
     .select("id")

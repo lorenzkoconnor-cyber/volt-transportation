@@ -7,6 +7,7 @@ import PricingSection from "@/components/home/PricingSection";
 import ReviewsSection from "@/components/home/ReviewsSection";
 import SocialLinks from "@/components/home/SocialLinks";
 import LobbyGallery from "@/components/home/LobbyGallery";
+import HoursExplainer from "@/components/ui/HoursExplainer";
 import FAQSection from "@/components/home/FAQSection";
 import CTASection from "@/components/home/CTASection";
 import MobileBookCTA from "@/components/ui/MobileBookCTA";
@@ -120,6 +121,15 @@ export default async function HomePage() {
         <HeroSection />
         <WhyVolt address={`${settings.business.street}, ${settings.business.cityLine}`} />
         <PricingSection />
+        <section id="hours" className="py-20 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-6xl mx-auto">
+            <div className="text-center mb-10">
+              <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Office Hours &amp; Trip Hours</h2>
+              <p className="text-[#A1A1AA] text-lg">Our office closes at night. Our trips don&apos;t.</p>
+            </div>
+            <HoursExplainer settings={settings} />
+          </div>
+        </section>
         <ReviewsSection />
         <SocialLinks />
         <LobbyGallery />

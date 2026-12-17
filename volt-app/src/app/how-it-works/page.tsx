@@ -31,7 +31,7 @@ const stepsFor = (s: AppSettings) => [
     number: "03",
     icon: MapPin,
     title: "Arrive at Your Pickup Location",
-    desc: `Head to our Columbus pickup location at ${s.business.street} at least ${s.arriveEarlyMinutes} minutes before your scheduled departure time.`,
+    desc: `Head to our Columbus pickup location at ${s.business.street} at least ${s.arriveEarlyMinutes} minutes before your scheduled departure time. Or choose the National Infantry Museum stop when you book, at no extra charge.`,
   },
   {
     number: "04",

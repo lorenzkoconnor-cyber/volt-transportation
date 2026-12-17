@@ -4,9 +4,10 @@ import Image from "next/image";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import MapsLink from "@/components/ui/MapsLink";
+import { MUSEUM, MUSEUM_LEAD_MINUTES } from "@/lib/columbus-stop";
 import { GOOGLE_MAPS_URL, departureWindow } from "@/lib/site-copy";
 import { Button } from "@/components/ui/button";
-import { MapPin, ArrowRight, Clock, Car, Plane, Navigation } from "lucide-react";
+import { MapPin, ArrowRight, Clock, Car, Plane, Navigation, Landmark } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
 
 export const metadata: Metadata = {
@@ -93,7 +94,7 @@ export default async function LocationsPage() {
 
                   <div className="glass rounded-xl p-4 border border-[#FCC300]/20">
                     <p className="text-[#FCC300] text-sm font-medium">
-                      📍 This is our only Columbus departure point. Every Columbus trip leaves from {b.street}.
+                      📍 Our main Columbus pickup spot, with free parking and an indoor lounge.
                     </p>
                   </div>
                 </div>
@@ -118,6 +119,30 @@ export default async function LocationsPage() {
                   </a>
                 </div>
               </div>
+            </div>
+
+            {/* National Infantry Museum */}
+            <div className="glass rounded-2xl p-8 lg:p-10">
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-xl bg-[#FCC300]/15 flex items-center justify-center">
+                  <Landmark className="w-5 h-5 text-[#FCC300]" />
+                </div>
+                <div>
+                  <p className="text-[#A1A1AA] text-xs uppercase tracking-wider">Second Columbus Stop</p>
+                  <h2 className="text-white font-bold text-xl">{MUSEUM.name}</h2>
+                </div>
+              </div>
+              <MapsLink address={`${MUSEUM.name}, ${MUSEUM.address}`} mode="search" className="text-[#A1A1AA] hover:text-white text-sm transition-colors">
+                {MUSEUM.street}<br />{MUSEUM.cityLine}
+              </MapsLink>
+              <ul className="mt-4 space-y-1.5 text-[#A1A1AA] text-sm">
+                <li>Going to ATL: the van picks you up here {MUSEUM_LEAD_MINUTES} minutes before its Volt departure time.</li>
+                <li>Coming home: the van drops you off here about {MUSEUM_LEAD_MINUTES} minutes after it gets back to Volt.</li>
+                <li>No extra charge. Choose this stop when you book.</li>
+              </ul>
+              <Link href="/book?stop=museum" className="mt-5 inline-flex items-center gap-2 text-[#FCC300] hover:text-[#FFD54A] text-sm font-semibold">
+                Book from the museum <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
 
             {/* Finding us in Columbus */}

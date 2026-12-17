@@ -11,6 +11,7 @@ import {
   MESSAGE_MAX, TERMINALS, deriveRun, estimatePosition, etaForStop, runSchedule, terminalShort, to12h, windowLabel,
   type Position, type RiderUpdate, type RunKind, type Stage,
 } from "@/lib/driver-run";
+import { legStops, museumPickupAt } from "@/lib/columbus-stop";
 import { UUID_RE, loadOpsSettings, loadRiders, loadRuns, tripOf, type RunPayload } from "@/lib/driver-runs-server";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -43,7 +44,7 @@ export interface TrackPayload {
 async function reservationByToken(sb: Db, token: string) {
   if (!UUID_RE.test(token)) return null;
   const { data } = await sb.from("reservations")
-    .select("id, status, deleted_at, confirmation_number, trip_id, return_trip_id, customer:customers(first_name)")
+    .select("id, status, deleted_at, confirmation_number, trip_id, return_trip_id, is_round_trip, columbus_stop, pickup_address, dropoff_address, customer:customers(first_name)")
     .eq("track_token", token).maybeSingle();
   return data && data.status !== "cancelled" && !data.deleted_at ? data : null;
 }
@@ -117,7 +118,8 @@ export async function loadTrack(token: string): Promise<TrackPayload | null> {
 
   const from = trip.kind === "from_atl" ? "ATL" : "Columbus";
   const to = trip.kind === "from_atl" ? "Columbus" : "ATL";
-  const dateLabel = new Date(`${trip.date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const museum = legStops(r, trip.kind === "from_atl" ? "atl" : "columbus").museum === "pickup" ? museumPickupAt(trip.date, trip.time) : null;
+  const dateLabel = new Date(`${museum?.date ?? trip.date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   return {
     firstName: r.customer?.first_name ?? "",
     confirmation: r.confirmation_number,
@@ -126,7 +128,7 @@ export async function loadTrack(token: string): Promise<TrackPayload | null> {
     leg: {
       kind: trip.kind, date: trip.date, time: trip.time,
       label: `${from} → ${to}`,
-      when: `${dateLabel} · ${trip.kind === "from_atl" ? "pickup" : "departs"} ${to12h(trip.time)}`,
+      when: museum ? `${dateLabel} · Infantry Museum pickup ${to12h(museum.time)}` : `${dateLabel} · ${trip.kind === "from_atl" ? "pickup" : "departs"} ${to12h(trip.time)}`,
     },
     active: now > new Date(sch.leaveVolt).getTime() - 4 * 3600_000 && now < new Date(sch.backAtVolt).getTime() + 3600_000,
     driver: leg.run?.driver ? { firstName: leg.run.driver.firstName, photoUrl: leg.run.driver.photoUrl } : null,

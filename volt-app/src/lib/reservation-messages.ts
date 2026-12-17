@@ -5,9 +5,11 @@
 // through the message queue (src/lib/notifications/queue.ts), which records
 // and retries each one.
 
+import { formatDuration } from "@/lib/booking";
 import { emailHtml, isDeliverableEmail } from "@/lib/notifications/email";
 import { enqueue, NO_SMS_CONSENT } from "@/lib/notifications/queue";
 import { easternToday, formatDateLong, formatDateShort, formatTime12h } from "@/lib/format";
+import { riderLeg } from "@/lib/columbus-stop";
 import { loadAppSettings } from "@/lib/settings-server";
 import {
   DEFAULT_TEMPLATES, mergeTemplate, renderTemplate, TEMPLATES,
@@ -35,21 +37,28 @@ export interface MessageInfo {
   firstName: string;
   smsConsent: boolean;   // rider opted in to texts (migration 028)
   outbound: { date: string; time: string; from: string; to: string } | null;
-  ret: { date: string; time: string } | null;
+  ret: { date: string; time: string; from: string; to: string; museum: boolean } | null;
 }
 
 export async function loadMessageInfo(sb: Db, reservationId: string): Promise<MessageInfo | null> {
   const { data: r } = await sb
     .from("reservations")
     .select(
-      "id, confirmation_number, receipt_token, is_round_trip, sms_consent, " +
+      "id, confirmation_number, receipt_token, is_round_trip, sms_consent, columbus_stop, pickup_address, dropoff_address, " +
       "customer:customers(first_name, phone, email), " +
-      "trip:trips!reservations_trip_id_fkey(departure_date, departure_time, route:routes(origin_label, destination_label)), " +
-      "return_trip:trips!reservations_return_trip_id_fkey(departure_date, departure_time)",
+      "trip:trips!reservations_trip_id_fkey(departure_date, departure_time, route:routes(origin_key, origin_label, destination_label, duration_minutes)), " +
+      "return_trip:trips!reservations_return_trip_id_fkey(departure_date, departure_time, route:routes(origin_key, origin_label, destination_label, duration_minutes))",
     )
     .eq("id", reservationId)
     .maybeSingle();
   if (!r) return null;
+  // Infantry Museum riders get the museum and the time the van is there.
+  const legOf = (t: Db) => riderLeg(r, {
+    originKey: t.route?.origin_key, date: t.departure_date, time: t.departure_time,
+    from: t.route?.origin_label ?? "", to: t.route?.destination_label ?? "", driveMinutes: t.route?.duration_minutes,
+  });
+  const out = r.trip ? legOf(r.trip) : null;
+  const ret = r.is_round_trip && r.return_trip ? legOf(r.return_trip) : null;
   return {
     id: r.id,
     confirmationNumber: r.confirmation_number,
@@ -58,17 +67,8 @@ export async function loadMessageInfo(sb: Db, reservationId: string): Promise<Me
     email: r.customer?.email ?? "",
     firstName: r.customer?.first_name ?? "",
     smsConsent: !!r.sms_consent,
-    outbound: r.trip
-      ? {
-          date: r.trip.departure_date,
-          time: r.trip.departure_time,
-          from: r.trip.route?.origin_label ?? "",
-          to: r.trip.route?.destination_label ?? "",
-        }
-      : null,
-    ret: r.is_round_trip && r.return_trip
-      ? { date: r.return_trip.departure_date, time: r.return_trip.departure_time }
-      : null,
+    outbound: out ? { date: out.date, time: out.time, from: out.from, to: out.to } : null,
+    ret: ret ? { date: ret.date, time: ret.time, from: ret.from, to: ret.to, museum: !!ret.museum } : null,
   };
 }
 
@@ -122,10 +122,15 @@ function baseVars(info: MessageInfo) {
   return { name: info.firstName, confirmation: info.confirmationNumber, receipt_link: receiptUrl(info.receiptToken) };
 }
 
+/** "Return: Oct 26 at 6:00 PM" — with both ends spelled out when the Infantry Museum is one of them. */
+function returnLine(ret: NonNullable<MessageInfo["ret"]>): string {
+  return `Return: ${formatDateShort(ret.date)} at ${formatTime12h(ret.time)}${ret.museum ? `, ${ret.from} → ${ret.to}` : ""}`;
+}
+
 function tripLine(info: MessageInfo): string {
   if (!info.outbound) return "";
   return `Now: ${formatDateShort(info.outbound.date)} at ${formatTime12h(info.outbound.time)}, ${info.outbound.from} → ${info.outbound.to}` +
-    (info.ret ? `\nReturn: ${formatDateShort(info.ret.date)} at ${formatTime12h(info.ret.time)}` : "");
+    (info.ret ? `\n${returnLine(info.ret)}` : "");
 }
 
 export function confirmationMessage(sb: Db, info: MessageInfo) {
@@ -134,7 +139,7 @@ export function confirmationMessage(sb: Db, info: MessageInfo) {
     route: info.outbound ? `${info.outbound.from} → ${info.outbound.to}` : "",
     date: info.outbound ? formatDateLong(info.outbound.date) : "",
     time: info.outbound ? formatTime12h(info.outbound.time) : "",
-    return_line: info.ret ? `Return: ${formatDateShort(info.ret.date)} at ${formatTime12h(info.ret.time)}` : "",
+    return_line: info.ret ? returnLine(info.ret) : "",
   });
 }
 
@@ -165,7 +170,7 @@ export function whenWords(date: string): string {
 
 export function reminderMessage(
   sb: Db, which: "first" | "second",
-  r: { firstName: string; confirmationNumber: string; date: string; time: string; from: string; hoursBefore: number },
+  r: { firstName: string; confirmationNumber: string; date: string; time: string; from: string; hoursBefore: number; minutesSooner?: number },
 ) {
   return renderMessage(sb, which === "first" ? "reminder_first" : "reminder_second", {
     name: r.firstName,
@@ -173,7 +178,7 @@ export function reminderMessage(
     when: whenWords(r.date),
     time: formatTime12h(r.time),
     from: r.from,
-    hours: `${r.hoursBefore} hour${r.hoursBefore === 1 ? "" : "s"}`,
+    hours: formatDuration(r.hoursBefore * 60 - (r.minutesSooner ?? 0), true),
   });
 }
 

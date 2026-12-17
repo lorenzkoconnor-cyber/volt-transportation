@@ -12,7 +12,7 @@ import {
 import { getAppSettings } from "@/lib/settings-server";
 import { dollars, onlineNoticeRule, type AppSettings } from "@/lib/settings";
 import { displayTime12h } from "@/lib/booking";
-import { aroundTheClock, departureWindow } from "@/lib/site-copy";
+import { aroundTheClock, departureWindow, MUSEUM_SENTENCE } from "@/lib/site-copy";
 
 // Search landing page for people who don't know Volt yet — "airport shuttle",
 // "Columbus GA to Atlanta airport", "shuttle to ATL" and similar searches.
@@ -85,7 +85,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Where do I catch the airport shuttle in Columbus?",
-      answer: `Every Volt trip leaves from our lobby at ${s.business.street}, ${s.business.cityLine}. Parking is free, and you can wait inside our lounge until boarding. Please arrive ${s.arriveEarlyMinutes} minutes early.`,
+      answer: `Our main pickup spot is our lobby at ${s.business.street}, ${s.business.cityLine}. Parking is free, and you can wait inside our lounge until boarding. ${MUSEUM_SENTENCE} Please arrive ${s.arriveEarlyMinutes} minutes early.`,
     },
     {
       question: "Is there an airport shuttle from Fort Benning, Phenix City or Auburn to ATL?",
@@ -233,7 +233,7 @@ export default async function AirportShuttleServicePage() {
                   parking fees. An airport shuttle takes all of that off your plate.
                 </p>
                 <p>
-                  Volt&apos;s Columbus airport shuttle leaves from one place — our lobby at {s.business.street},{" "}
+                  Volt&apos;s Columbus airport shuttle leaves from our lobby at {s.business.street},{" "}
                   {s.business.cityLine} — and drops you at the domestic terminal curb. On the way home, your driver meets
                   you after baggage claim and brings you back to your car.
                 </p>
@@ -353,7 +353,7 @@ export default async function AirportShuttleServicePage() {
           <div className="max-w-4xl mx-auto text-center">
             <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3">Columbus airport shuttle pickup location</h2>
             <p className="text-[#A1A1AA] mb-8 flex items-center justify-center gap-2">
-              <Clock className="w-4 h-4" /> Office hours: {s.business.hours} · Lobby open for every departure and arrival
+              <Clock className="w-4 h-4" /> Office hours: {s.business.hours} · Lobby open for every booked trip
             </p>
             <GoogleMapsButton address={`${s.business.street}, ${s.business.cityLine}`} />
           </div>

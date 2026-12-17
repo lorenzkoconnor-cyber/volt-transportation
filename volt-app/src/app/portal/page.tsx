@@ -1,5 +1,7 @@
 "use client";
 
+import { riderLeg } from "@/lib/columbus-stop";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -58,9 +60,9 @@ export default function PortalPage() {
       const { data } = await (supabase as any)
         .from("reservations")
         .select(
-          "id, confirmation_number, status, adults, children, total_cents, " +
+          "id, confirmation_number, status, adults, children, total_cents, is_round_trip, columbus_stop, pickup_address, dropoff_address, " +
           "trip:trips!reservations_trip_id_fkey(departure_date, departure_time, " +
-          "route:routes(origin_label, destination_label))"
+          "route:routes(origin_key, origin_label, destination_label, duration_minutes))"
         )
         .eq("customer_id", customer.id)
         .is("deleted_at", null)
@@ -73,13 +75,17 @@ export default function PortalPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (data ?? []).forEach((r: any) => {
         if (!r.trip) return;
+        const at = riderLeg(r, {
+          originKey: r.trip.route?.origin_key, date: r.trip.departure_date, time: r.trip.departure_time,
+          from: r.trip.route?.origin_label ?? "—", to: r.trip.route?.destination_label ?? "—", driveMinutes: r.trip.route?.duration_minutes,
+        });
         const trip: PortalTrip = {
           id: r.id,
           confirmationNumber: r.confirmation_number,
-          from: r.trip.route?.origin_label ?? "—",
-          to: r.trip.route?.destination_label ?? "—",
-          date: formatDateLong(r.trip.departure_date),
-          time: formatTime12h(r.trip.departure_time),
+          from: at.from,
+          to: at.to,
+          date: formatDateLong(at.date),
+          time: formatTime12h(at.time),
           passengers: (r.adults ?? 0) + (r.children ?? 0),
           status: r.status,
           total: Math.round(r.total_cents / 100),

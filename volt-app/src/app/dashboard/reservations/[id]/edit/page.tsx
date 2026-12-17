@@ -9,6 +9,7 @@ import {
   type BookingSearch, type DepartureSlot, type FlightInfo, type LocationKey,
   EMPTY_FLIGHT, arrivalFor, displayTime12h,
 } from "@/lib/booking";
+import { parseAddress } from "@/lib/address";
 import { withoutBoosterNote } from "@/lib/booster";
 import type { StaffDiscount } from "@/lib/staff-pricing";
 
@@ -67,6 +68,7 @@ function toInitial(r: any): { initial: StaffFormInitial; held: Record<string, nu
     pets: r.pets,
     extraBags: r.extra_bags,
     boosterSeats: r.booster_seats ?? 0,
+    columbusStop: r.columbus_stop === "museum" ? "museum" : "office",
     roundTrip: !!returnSlot,
     hasFlight: !!outFlight,
     outboundFlight: flightFor(outFlight),
@@ -100,9 +102,10 @@ function toInitial(r: any): { initial: StaffFormInitial; held: Record<string, nu
       discount,
       door: {
         pickup: !!r.pickup_address,
-        pickupAddress: r.pickup_address ?? "",
+        pickupAddr: parseAddress(r.pickup_address),
         dropoff: !!r.dropoff_address,
-        dropoffAddress: r.dropoff_address ?? "",
+        dropoffAddr: parseAddress(r.dropoff_address),
+        sameAddress: !!r.pickup_address && r.pickup_address === r.dropoff_address,
         pickupFeeCents: r.pickup_fee_cents ?? 0,
         dropoffFeeCents: r.dropoff_fee_cents ?? 0,
       },

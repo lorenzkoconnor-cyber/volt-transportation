@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { formatTime12h, formatDateLong, formatDateShort } from "@/lib/format";
 import { legTimes, atlSpot, minutesBetween, formatDuration, type ClockPoint } from "@/lib/trip-timeline";
+import { MUSEUM, MUSEUM_LEAD_MINUTES, museumDropoffAt, museumPickupAt } from "@/lib/columbus-stop";
 import { Plane, Building2, Truck, MapPin, AlertTriangle } from "lucide-react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -24,7 +25,7 @@ interface Step {
 const ICONS = { volt: Building2, van: Truck, atl: MapPin, plane: Plane } as const;
 
 export function TripLegTimeline({
-  label, trip, flight, routeMinutes, arriveEarlyMinutes, voltAddress,
+  label, trip, flight, routeMinutes, arriveEarlyMinutes, voltAddress, museum = null,
 }: {
   label: string;                // "Outbound" / "Return" / "Trip"
   trip: any;                    // trips row with route(origin_key, duration_minutes)
@@ -32,6 +33,7 @@ export function TripLegTimeline({
   routeMinutes: number;         // fallback if the route row has no duration
   arriveEarlyMinutes: number;
   voltAddress: string;
+  museum?: "pickup" | "dropoff" | null;   // rides from / to the Infantry Museum on this leg
 }) {
   const minutes = trip.route?.duration_minutes ?? routeMinutes;
   const t = legTimes(trip.route?.origin_key ?? "columbus", trip.departure_date, trip.departure_time, minutes, arriveEarlyMinutes);
@@ -42,7 +44,9 @@ export function TripLegTimeline({
 
   const steps: Step[] = [];
   if (t.kind === "to_atl") {
-    if (t.ridersAtVoltBy) {
+    if (museum === "pickup") {
+      steps.push({ at: museumPickupAt(t.leaveVolt.date, t.leaveVolt.time), icon: "atl", title: `Pick up at the ${MUSEUM.name}`, where: MUSEUM.address, note: `${MUSEUM_LEAD_MINUTES} min before the van leaves Volt`, key: true });
+    } else if (t.ridersAtVoltBy) {
       steps.push({ at: t.ridersAtVoltBy, icon: "volt", title: "Riders arrive at Volt", note: `${arriveEarlyMinutes} min before departure` });
     }
     steps.push({ at: t.leaveVolt, icon: "van", title: "Van leaves Volt", where: voltAddress, key: true });
@@ -70,6 +74,9 @@ export function TripLegTimeline({
     });
     steps.push({ at: t.atAtl, icon: "atl", title: "Pick up at ATL", where: atlWhere, key: true, warn: !spot });
     if (t.backAtVolt) steps.push({ at: t.backAtVolt, icon: "volt", title: "Back at Volt" });
+    if (museum === "dropoff" && t.backAtVolt) {
+      steps.push({ at: museumDropoffAt(t.backAtVolt.date, t.backAtVolt.time), icon: "atl", title: `Drop off at the ${MUSEUM.name}`, where: MUSEUM.address, note: `about ${MUSEUM_LEAD_MINUTES} min after the van gets to Volt`, key: true });
+    }
   }
   steps.sort((a, b) => minutesBetween(b.at, a.at));
 

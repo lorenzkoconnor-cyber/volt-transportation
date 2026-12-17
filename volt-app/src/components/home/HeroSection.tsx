@@ -1,5 +1,6 @@
 "use client";
 
+import { HOLIDAY_SEAT, fareDollars, holidayDatesFor, holidayLegCount } from "@/lib/holiday";
 import { useAppSettings } from "@/context/SettingsContext";
 import { dollars } from "@/lib/settings";
 import { useState, useEffect, useRef } from "react";
@@ -13,15 +14,9 @@ import {
   SelectTrigger,
 } from "@/components/ui/select";
 import { ArrowRight, ArrowLeftRight } from "lucide-react";
-import { LOCATIONS } from "@/lib/booking";
+import type { ColumbusStop } from "@/lib/columbus-stop";
+import { PLACES, pickPlace, placeKey, placeLabel, type LocationKey, type PlaceKey } from "@/lib/booking";
 import ChoiceSwitch from "@/components/booking/ChoiceSwitch";
-
-type LocationKey = "columbus" | "atl";
-
-const LOCATION_LABELS: Record<LocationKey, string> = {
-  columbus: "Volt Columbus",
-  atl: "Hartsfield-Jackson Airport",
-};
 
 export default function HeroSection() {
   const router = useRouter();
@@ -31,6 +26,7 @@ export default function HeroSection() {
 
   const [from, setFrom]           = useState<LocationKey>("columbus");
   const [to, setTo]               = useState<LocationKey>("atl");
+  const [stop, setStop]           = useState<ColumbusStop>("office");
   const [date, setDate]           = useState("");
   const [returnDate, setReturnDate] = useState("");
   const [adults, setAdults]       = useState(1);
@@ -42,15 +38,10 @@ export default function HeroSection() {
   const [hasFlight, setHasFlight] = useState<boolean | null>(null);
   const [choiceError, setChoiceError] = useState(false);
 
-  const handleFrom = (v: string | null) => {
+  const handlePlace = (end: "from" | "to") => (v: string | null) => {
     if (!v) return;
-    if (v === to) setTo(from);
-    setFrom(v as LocationKey);
-  };
-  const handleTo = (v: string | null) => {
-    if (!v) return;
-    if (v === from) setFrom(to);
-    setTo(v as LocationKey);
+    const next = pickPlace(end, v as PlaceKey, stop);
+    setFrom(next.from); setTo(next.to); setStop(next.columbusStop);
   };
   const handleAdults   = (v: string | null) => { if (v) setAdults(Number(v)); };
   const handleChildren = (v: string | null) => { if (v !== null) setChildren(Number(v)); };
@@ -59,8 +50,10 @@ export default function HeroSection() {
 
   const swapLocations = () => { setFrom(to); setTo(from); };
 
+  const tripDates = [date, roundTrip ? returnDate : null];
+  const holidayLegs = holidayLegCount(tripDates, holidayDatesFor(tripDates));
   const estimatedTotal =
-    (adults * P.adult + children * P.child + pets * P.pet + extraBags * P.extraBag) * (roundTrip ? 2 : 1);
+    fareDollars({ adults, children, pets, extraBags }, P, roundTrip ? 2 : 1, holidayLegs);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,6 +69,7 @@ export default function HeroSection() {
       roundTrip: String(roundTrip),
       hasFlight: String(hasFlight),
     });
+    if (stop === "museum") params.set("stop", "museum");
     if (roundTrip && returnDate) params.set("returnDate", returnDate);
     router.push(`/book?${params.toString()}`);
   };
@@ -166,14 +160,14 @@ export default function HeroSection() {
               <div className="grid grid-cols-2 gap-3 relative">
                 <div>
                   <Label className="text-[#A1A1AA] text-xs mb-1.5 block">From</Label>
-                  <Select value={from} onValueChange={handleFrom}>
+                  <Select value={placeKey(from, stop)} onValueChange={handlePlace("from")}>
                     <SelectTrigger className="w-full bg-white/5 border-white/10 text-white h-12 rounded-xl text-sm">
-                      <span className="flex-1 min-w-0 text-left truncate">{LOCATION_LABELS[from]}</span>
+                      <span className="flex-1 min-w-0 text-left truncate">{placeLabel(from, stop)}</span>
                     </SelectTrigger>
                     <SelectContent className="bg-[#171717] border-white/10 z-50">
-                      {Object.entries(LOCATIONS).map(([key, loc]) => (
-                        <SelectItem key={key} value={key} className="text-white focus:bg-white/10">
-                          {loc.label}
+                      {Object.entries(PLACES).map(([key, label]) => (
+                        <SelectItem key={key} value={key} className="text-white focus:bg-white/10 focus:**:text-white!">
+                          {label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -189,14 +183,14 @@ export default function HeroSection() {
 
                 <div>
                   <Label className="text-[#A1A1AA] text-xs mb-1.5 block">To</Label>
-                  <Select value={to} onValueChange={handleTo}>
+                  <Select value={placeKey(to, stop)} onValueChange={handlePlace("to")}>
                     <SelectTrigger className="w-full bg-white/5 border-white/10 text-white h-12 rounded-xl text-sm">
-                      <span className="flex-1 min-w-0 text-left truncate">{LOCATION_LABELS[to]}</span>
+                      <span className="flex-1 min-w-0 text-left truncate">{placeLabel(to, stop)}</span>
                     </SelectTrigger>
                     <SelectContent className="bg-[#171717] border-white/10 z-50">
-                      {Object.entries(LOCATIONS).map(([key, loc]) => (
-                        <SelectItem key={key} value={key} className="text-white focus:bg-white/10">
-                          {loc.label}
+                      {Object.entries(PLACES).map(([key, label]) => (
+                        <SelectItem key={key} value={key} className="text-white focus:bg-white/10 focus:**:text-white!">
+                          {label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -271,7 +265,7 @@ export default function HeroSection() {
                         </SelectTrigger>
                         <SelectContent className="bg-[#171717] border-white/10 z-50">
                           {field.opts.map((n) => (
-                            <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10">{n}</SelectItem>
+                            <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10 focus:**:text-white!">{n}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -285,6 +279,7 @@ export default function HeroSection() {
                 <div>
                   <p className="text-[#A1A1AA] text-xs">Estimated total</p>
                   <p className="text-white font-bold text-lg">{dollars(estimatedTotal)}</p>
+                  {holidayLegs > 0 && <p className="text-[#FCC300] text-xs mt-0.5">Includes the ${HOLIDAY_SEAT} holiday seat price</p>}
                 </div>
                 <p className="text-[#A1A1AA] text-xs text-right max-w-[120px]">Final price confirmed at checkout</p>
               </div>

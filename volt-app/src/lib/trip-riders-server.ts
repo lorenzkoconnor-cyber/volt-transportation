@@ -5,7 +5,7 @@
 
 import { hideContactDetails } from "@/lib/driver-privacy";
 import { driverForEmployee } from "@/lib/driver-runs-server";
-import { houseStopsForTrip } from "@/lib/house-stops";
+import { stopsForTrip } from "@/lib/house-stops";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
@@ -24,6 +24,7 @@ export interface TripRiderBooking {
   houseDropoff: boolean;
   pickupAddress: string;      // "" unless door service on this trip (and, for drivers, they're driving it)
   dropoffAddress: string;
+  museum: "pickup" | "dropoff" | null;   // gets on / off at the Infantry Museum on this trip
   flight: { direction: string; airline: string; flightNumber: string; terminal: string; time: string } | null;
   passengers: { id: string; name: string; isPrimary: boolean; isBoarded: boolean; isNoShow: boolean }[];
 }
@@ -36,7 +37,7 @@ export async function loadTripRiders(
     sb.from("reservations")
       .select(
         "id, confirmation_number, adults, children, trip_id, return_trip_id, is_round_trip, special_notes, is_ride_along, " +
-        "pickup_address, dropoff_address, customer:customers(first_name, last_name, phone), " +
+        "pickup_address, dropoff_address, columbus_stop, trip:trips!reservations_trip_id_fkey(route:routes(origin_key)), customer:customers(first_name, last_name, phone), " +
         "reservation_passengers(id, name, is_primary, is_boarded, is_no_show, return_is_boarded, return_is_no_show)"
       )
       .or(`trip_id.eq.${tripId},return_trip_id.eq.${tripId}`)
@@ -52,7 +53,7 @@ export async function loadTripRiders(
 
   return (resvRes.data ?? []).map((r: any): TripRiderBooking => {
     const isReturnLeg = r.trip_id !== tripId;
-    const house = houseStopsForTrip(tripId, r);
+    const house = stopsForTrip(tripId, r);
     const f = (flightRes.data ?? []).find((x: any) => x.reservation_id === r.id);
     const notes = String(r.special_notes ?? "").trim();
     return {
@@ -65,10 +66,11 @@ export async function loadTripRiders(
       isReturnLeg,
       notes: isDriver ? hideContactDetails(notes) : notes,
       rideAlong: !!r.is_ride_along,
-      housePickup: house.pickups > 0,
-      houseDropoff: house.dropoffs > 0,
-      pickupAddress: driving && house.pickups ? r.pickup_address : "",
-      dropoffAddress: driving && house.dropoffs ? r.dropoff_address : "",
+      housePickup: !!house.pickup,
+      houseDropoff: !!house.dropoff,
+      pickupAddress: driving && house.pickup ? house.pickup : "",
+      dropoffAddress: driving && house.dropoff ? house.dropoff : "",
+      museum: house.museum,
       flight: f ? {
         direction: f.direction, airline: f.airline, flightNumber: f.flight_number, terminal: f.terminal,
         time: String(f.flight_time).slice(0, 5),

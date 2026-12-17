@@ -9,6 +9,7 @@
 import { MILITARY_DISCOUNT_AMOUNT, PRICING, militaryDiscountCents } from "@/lib/booking";
 import { codeDiscountCents, codeLabel } from "@/lib/discount-codes";
 import { dollars } from "@/lib/settings";
+import { fareDollars } from "@/lib/holiday";
 
 export type StaffDiscount =
   | { kind: "none" }
@@ -34,6 +35,7 @@ export interface StaffCounts {
   pets: number;
   extraBags: number;
   isRoundTrip: boolean;
+  holidayLegs?: number; // legs charged at the $200 holiday seat price (holiday.ts)
 }
 
 export interface StaffPrice {
@@ -62,9 +64,7 @@ export interface StaffRates {
 export const DEFAULT_RATES: StaffRates = { pricing: PRICING, militaryAmount: MILITARY_DISCOUNT_AMOUNT };
 
 export function staffSubtotalCents(c: StaffCounts, rates: StaffRates = DEFAULT_RATES): number {
-  const P = rates.pricing;
-  const oneWay = c.adults * P.adult + c.children * P.child + c.pets * P.pet + c.extraBags * P.extraBag;
-  return Math.round(oneWay * (c.isRoundTrip ? 2 : 1) * 100);
+  return Math.round(fareDollars(c, rates.pricing, c.isRoundTrip ? 2 : 1, c.holidayLegs) * 100);
 }
 
 /** The fare before discounts: the per-seat price, or the custom price when one is set. */

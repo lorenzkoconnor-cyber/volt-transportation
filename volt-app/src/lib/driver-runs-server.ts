@@ -7,6 +7,8 @@ import { easternToday } from "@/lib/format";
 import { enqueue, type QueueItem } from "@/lib/notifications/queue";
 import { emailHtml, isDeliverableEmail } from "@/lib/notifications/email";
 import { raiseStaffAlert } from "@/lib/notifications/alerts";
+import { stopsForTrip } from "@/lib/house-stops";
+import { MUSEUM, clockText, museumDropoffFromAtl, museumPickupAt } from "@/lib/columbus-stop";
 import { loadMerges, mergeWait, STRAIGHT_THROUGH_MINUTES } from "@/lib/trip-merge";
 import { appUrl } from "@/lib/reservation-messages";
 import {
@@ -221,7 +223,9 @@ export async function loadRiders(sb: Db, tripIds: string[]): Promise<Map<string,
       .select(
         "id, name, is_primary, is_boarded, is_no_show, return_is_boarded, return_is_no_show, " +
         "reservation:reservations!inner(id, trip_id, return_trip_id, is_round_trip, special_notes, status, deleted_at, " +
-        "pickup_address, dropoff_address, is_ride_along, sms_consent, customer:customers(phone))"
+        "pickup_address, dropoff_address, columbus_stop, is_ride_along, sms_consent, customer:customers(phone), " +
+        `trip:trips!reservations_trip_id_fkey(departure_date, departure_time, route:routes(origin_key, duration_minutes)), ` +
+        `return_trip:trips!reservations_return_trip_id_fkey(departure_date, departure_time, route:routes(duration_minutes)))`
       )
       .or(`trip_id.in.(${list}),return_trip_id.in.(${list})`, { referencedTable: "reservation" })
       .neq("reservation.status", "cancelled")
@@ -243,6 +247,8 @@ export async function loadRiders(sb: Db, tripIds: string[]): Promise<Map<string,
     for (const [resId, pax] of byRes) {
       const r = pax[0].reservation;
       const isReturn = r.trip_id !== tripId;
+      const stops = stopsForTrip(tripId, r);
+      const leg = isReturn ? r.return_trip : r.trip;
       const lead = pax.find((p) => p.is_primary) ?? pax[0];
       const f = (flightRes.data ?? []).find((x: any) => x.reservation_id === resId && x.trip_id === tripId);
       const u = (updRes.data ?? []).find((x: any) => x.reservation_id === resId && x.trip_id === tripId);
@@ -259,9 +265,11 @@ export async function loadRiders(sb: Db, tripIds: string[]): Promise<Map<string,
         boarded: pax.every((p) => boardedOf(p) || noShowOf(p)) && pax.some(boardedOf),
         noShow: pax.every(noShowOf),
         notes: r.special_notes ?? "",
-        // Door service: pickup on the first leg, drop-off on the last.
-        doorAddress: !isReturn && r.pickup_address ? `Pickup: ${r.pickup_address}`
-          : (isReturn || !r.is_round_trip) && r.dropoff_address ? `Drop-off: ${r.dropoff_address}` : null,
+        // House stop or Infantry Museum stop on this leg.
+        doorAddress: stops.pickup ? `Pickup: ${stops.pickup}`
+          : stops.dropoff ? `Drop-off: ${stops.dropoff}`
+          : stops.museum === "pickup" && leg ? `${to12h(museumPickupAt(leg.departure_date, leg.departure_time).time)} pickup: ${MUSEUM.name}, ${MUSEUM.address}`
+          : stops.museum === "dropoff" && leg ? `Drop-off after Volt, around ${clockText(museumDropoffFromAtl(leg.departure_date, leg.departure_time, leg.route?.duration_minutes), leg.departure_date)}: ${MUSEUM.name}, ${MUSEUM.address}` : null,
         rideAlong: !!r.is_ride_along,
         update: u ? {
           status: u.status, delayMinutes: u.delay_minutes,

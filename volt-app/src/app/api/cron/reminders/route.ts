@@ -7,6 +7,7 @@ import { enqueue, processQueue } from "@/lib/notifications/queue";
 import { runAlertScans, scanStaffTripReminders } from "@/lib/notifications/alerts";
 import { enforceBlackouts } from "@/lib/blackouts";
 import { reminderMessage } from "@/lib/reservation-messages";
+import { MUSEUM_LEAD_MINUTES, riderLeg } from "@/lib/columbus-stop";
 import { loadAppSettings } from "@/lib/settings-server";
 import { queueReviewRequests } from "@/lib/reviews-server";
 import { scanRunAlerts } from "@/lib/driver-runs-server";
@@ -84,16 +85,31 @@ async function queueReminders(sb: any): Promise<Record<string, number | string>>
   // Which reminder is which: kind 'reminder_24h:' = the first reminder,
   // 'reminder_2h:' = the second (names kept from before timing was editable).
   const { reminders, business } = await loadAppSettings();
+  // Infantry Museum riders are told the museum and the time the van is there.
+  const ids = [...new Set((due ?? []).map((r: { reservation_id: string }) => r.reservation_id))];
+  const { data: stops } = ids.length
+    ? await sb.from("reservations")
+      .select("id, is_round_trip, columbus_stop, pickup_address, dropoff_address, trip:trips!reservations_trip_id_fkey(id, route:routes(origin_key))")
+      .in("id", ids).eq("columbus_stop", "museum")
+    : { data: [] };
   let sent = 0;
   let failed = 0;
   for (const r of due ?? []) {
     const first = String(r.kind).startsWith("reminder_24h");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const b = (stops ?? []).find((x: any) => x.id === r.reservation_id);
+    const firstKey = b?.trip?.route?.origin_key;
+    const originKey = r.trip_id === b?.trip?.id ? firstKey : firstKey === "atl" ? "columbus" : "atl";
+    const at = riderLeg(b ?? {}, {
+      originKey, date: r.departure_date, time: r.departure_time, from: r.origin_label, to: r.destination_label,
+    });
     const message = await reminderMessage(sb, first ? "first" : "second", {
       firstName: r.first_name,
       confirmationNumber: r.confirmation_number,
-      date: r.departure_date,
-      time: r.departure_time,
-      from: r.origin_label,
+      date: at.date,
+      time: at.time,
+      from: at.from,
+      minutesSooner: at.museum === "pickup" ? MUSEUM_LEAD_MINUTES : 0,
       hoursBefore: first ? reminders.firstHours : reminders.secondHours,
     });
     if (r.channel === "email" && (!message.emailSubject || !message.emailBody)) continue;

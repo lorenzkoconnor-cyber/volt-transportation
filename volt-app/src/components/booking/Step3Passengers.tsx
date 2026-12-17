@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowRight, ArrowLeft, User, Plus, X } from "lucide-react";
-import { type BookingSearch, type Passenger, LOCATIONS, MOBILITY_NOTE, formatDate, slotTimes } from "@/lib/booking";
+import { type BookingSearch, type Passenger, placeLabel, MOBILITY_NOTE, formatDate, slotTimes } from "@/lib/booking";
 import type { DepartureSlot } from "@/lib/booking";
 import PriceSummary from "./PriceSummary";
 import BoosterPicker from "./BoosterPicker";
@@ -75,7 +75,7 @@ export default function Step3Passengers({
         <div>
           <h2 className="text-white text-2xl font-bold mb-1">Passenger Information</h2>
           <p className="text-[#A1A1AA] text-sm">
-            {LOCATIONS[search.from].label} → {LOCATIONS[search.to].label} · {slotTimes(outbound, search.to)} · {formatDate(outbound.date || search.date)}
+            {placeLabel(search.from, search.columbusStop)} → {placeLabel(search.to, search.columbusStop)} · {slotTimes(outbound, search.to)} · {formatDate(outbound.date || search.date)}
           </p>
         </div>
         <button type="button" onClick={onBack} className="text-[#A1A1AA] hover:text-white text-sm flex items-center gap-1 transition-colors">

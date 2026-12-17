@@ -3,6 +3,8 @@
 // the current prices, hours, fee and contact details.
 
 import { dollars, type AppSettings, type RouteSchedule } from "@/lib/settings";
+import { MUSEUM, MUSEUM_LEAD_MINUTES } from "@/lib/columbus-stop";
+import { HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT } from "@/lib/holiday";
 import { CANCEL_NOTICE_HOURS, displayTime12h, runsAroundTheClock } from "@/lib/booking";
 
 function every(minutes: number): string {
@@ -44,9 +46,16 @@ export function scheduleSentence(s: AppSettings): string {
   return `Vans leave Volt in Columbus ${runs(toAtl)}, 7 days a week, and leave ATL ${runs(fromAtl)}.`;
 }
 
-/** The lobby opens for every van, even outside office hours. */
+/** The lobby opens for every booked trip, even outside office hours. */
 export const LOBBY_OPEN_SENTENCE =
-  "Outside office hours, a Volt team member opens our Columbus lobby for every scheduled departure and arrival, day or night, so you can relax inside until it's time to board.";
+  "Outside office hours, a Volt team member opens our Columbus lobby for every booked trip, day or night, so you can relax inside until it's time to board. If no trip is booked for that time, no one is at the office.";
+
+/** The second Columbus pickup spot. */
+export const MUSEUM_SENTENCE =
+  `You can also choose the ${MUSEUM.name}, ${MUSEUM.address}, at no extra charge. The van picks up there ${MUSEUM_LEAD_MINUTES} minutes before its Volt departure time, and on the way home it drops off there about ${MUSEUM_LEAD_MINUTES} minutes after it gets back to Volt.`;
+
+export const HOLIDAY_SENTENCE =
+  `We run emergency trips on ${HOLIDAY_DAYS_TEXT}. Seats leaving on those days are $${HOLIDAY_SEAT} each way, unless the trip is marked "Regular price" when you book.`;
 
 export function cancellationSentence(s: AppSettings): string {
   const fee = s.cancellationFeeCents > 0 ? ` minus a ${dollars(s.cancellationFeeCents / 100)} cancellation fee` : "";
@@ -63,7 +72,15 @@ export function faqItems(s: AppSettings): { question: string; answer: string }[]
     },
     {
       question: "Where does Volt pick up passengers in Columbus?",
-      answer: `All Columbus trips depart from our office at ${b.street}, ${b.cityLine}. Free parking is available on site. Please arrive at least ${s.arriveEarlyMinutes} minutes before your scheduled departure.`,
+      answer: `Our main pickup spot is our office at ${b.street}, ${b.cityLine}, with free parking on site. ${MUSEUM_SENTENCE} Please arrive at least ${s.arriveEarlyMinutes} minutes before your pickup time.`,
+    },
+    {
+      question: "What are your office hours, and when do trips run?",
+      answer: `Office hours: ${b.hours}. Trips run outside those hours too: ${scheduleSentence(s)} If a trip is booked, someone will be at Volt for it. If no trip is booked and it's outside office hours, no one will be there, so please book before you come.`,
+    },
+    {
+      question: "Do you run on Christmas and New Year's?",
+      answer: `Yes. ${HOLIDAY_SENTENCE} Trips on other days are our usual price.`,
     },
     {
       question: "Can I bring luggage?",

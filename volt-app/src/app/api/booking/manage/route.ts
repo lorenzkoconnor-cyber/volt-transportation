@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { riderLeg } from "@/lib/columbus-stop";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase/url";
 import { rateLimit } from "@/lib/rate-limit";
@@ -33,9 +34,9 @@ async function findReservation(supabase: any, confirmationNumber: string, phone:
   const { data } = await supabase
     .from("reservations")
     .select(
-      "id, confirmation_number, status, adults, children, pets, extra_bags, total_cents, trip_id, return_trip_id, " +
+      "id, confirmation_number, status, adults, children, pets, extra_bags, total_cents, trip_id, return_trip_id, is_round_trip, columbus_stop, pickup_address, dropoff_address, " +
       "customer:customers(phone), " +
-      "trip:trips!reservations_trip_id_fkey(departure_date, departure_time, route:routes(origin_label, destination_label))"
+      "trip:trips!reservations_trip_id_fkey(departure_date, departure_time, route:routes(origin_key, origin_label, destination_label, duration_minutes))"
     )
     .eq("confirmation_number", confirmationNumber.trim().toUpperCase())
     .is("deleted_at", null)
@@ -51,13 +52,17 @@ async function findReservation(supabase: any, confirmationNumber: string, phone:
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function serialize(r: any) {
+  const at = r.trip ? riderLeg(r, {
+    originKey: r.trip.route?.origin_key, date: r.trip.departure_date, time: r.trip.departure_time,
+    from: r.trip.route?.origin_label ?? "—", to: r.trip.route?.destination_label ?? "—", driveMinutes: r.trip.route?.duration_minutes,
+  }) : { from: "—", to: "—", date: "", time: "" };
   return {
     confirmationNumber: r.confirmation_number,
     status: r.status,
-    from: r.trip?.route?.origin_label ?? "—",
-    to: r.trip?.route?.destination_label ?? "—",
-    date: r.trip?.departure_date ?? "",
-    time: r.trip?.departure_time ?? "",
+    from: at.from,
+    to: at.to,
+    date: at.date,
+    time: at.time,
     passengers: (r.adults ?? 0) + (r.children ?? 0),
     totalCents: r.total_cents,
   };

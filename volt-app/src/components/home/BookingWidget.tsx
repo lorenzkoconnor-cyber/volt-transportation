@@ -97,7 +97,7 @@ export default function BookingWidget() {
                   </SelectTrigger>
                   <SelectContent className="bg-[#171717] border-white/10">
                     {LOCATIONS.map((loc) => (
-                      <SelectItem key={loc.value} value={loc.value} className="text-white focus:bg-white/10">
+                      <SelectItem key={loc.value} value={loc.value} className="text-white focus:bg-white/10 focus:**:text-white!">
                         {loc.label}
                       </SelectItem>
                     ))}
@@ -123,7 +123,7 @@ export default function BookingWidget() {
                   </SelectTrigger>
                   <SelectContent className="bg-[#171717] border-white/10">
                     {LOCATIONS.map((loc) => (
-                      <SelectItem key={loc.value} value={loc.value} className="text-white focus:bg-white/10">
+                      <SelectItem key={loc.value} value={loc.value} className="text-white focus:bg-white/10 focus:**:text-white!">
                         {loc.label}
                       </SelectItem>
                     ))}
@@ -179,7 +179,7 @@ export default function BookingWidget() {
                   </SelectTrigger>
                   <SelectContent className="bg-[#171717] border-white/10">
                     {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10">
+                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10 focus:**:text-white!">
                         {n} Adult{n > 1 ? "s" : ""}
                       </SelectItem>
                     ))}
@@ -198,7 +198,7 @@ export default function BookingWidget() {
                   </SelectTrigger>
                   <SelectContent className="bg-[#171717] border-white/10">
                     {[0, 1, 2, 3, 4, 5].map((n) => (
-                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10">{n}</SelectItem>
+                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10 focus:**:text-white!">{n}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -211,7 +211,7 @@ export default function BookingWidget() {
                   </SelectTrigger>
                   <SelectContent className="bg-[#171717] border-white/10">
                     {[0, 1, 2].map((n) => (
-                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10">{n}</SelectItem>
+                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10 focus:**:text-white!">{n}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -224,7 +224,7 @@ export default function BookingWidget() {
                   </SelectTrigger>
                   <SelectContent className="bg-[#171717] border-white/10">
                     {[0, 1, 2, 3, 4].map((n) => (
-                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10">{n}</SelectItem>
+                      <SelectItem key={n} value={String(n)} className="text-white focus:bg-white/10 focus:**:text-white!">{n}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

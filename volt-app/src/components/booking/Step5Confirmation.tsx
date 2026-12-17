@@ -11,12 +11,14 @@ import {
   calcPrice,
   money,
   formatDate,
-  LOCATIONS,
+  placeLabel,
   flightDirection,
   flightSummary,
   slotTimes,
 } from "@/lib/booking";
 import type { MilitaryResult } from "@/components/booking/Step4Checkout";
+import { museumSummary } from "./TripNotices";
+import { fareDate } from "@/lib/holiday";
 import { codeLabel } from "@/lib/discount-codes";
 import { BOOSTER_FEE_CENTS } from "@/lib/booster";
 import { useAppSettings } from "@/context/SettingsContext";
@@ -48,6 +50,10 @@ export default function Step5Confirmation({
   const priced = calcPrice(search, {
     pricing: settings.pricing, militaryAmount: settings.military.amount,
     militaryDiscount: military.applied && !military.code,
+    legDates: [
+      fareDate(outbound.date || search.date, outbound.time, search.from),
+      returnSlot ? fareDate(returnSlot.date || search.returnDate, returnSlot.time, search.to) : null,
+    ],
   });
   const { lines } = priced;
   const discountCents = military.code ? military.code.discountCents ?? 0 : priced.discountCents;
@@ -58,6 +64,7 @@ export default function Step5Confirmation({
     : "Military Discount";
   const outboundFlight = search.hasFlight ? flightSummary(search.outboundFlight, flightDirection(search.from)) : "";
   const returnFlight = search.hasFlight && returnSlot ? flightSummary(search.returnFlight, flightDirection(search.to)) : "";
+  const museum = museumSummary(search, outbound, returnSlot);
   const [texting, setTexting] = useState<"idle" | "busy" | "sent" | "error">("idle");
   const [textMsg, setTextMsg] = useState("");
   const textConfirmation = async () => {
@@ -107,12 +114,13 @@ export default function Step5Confirmation({
       <div class="box">
         <table>
           <tr><td class="muted">Passenger</td><td style="text-align:right">${esc(primary.name)}</td></tr>
-          <tr><td class="muted">${returnSlot ? "Outbound" : "Route"}</td><td style="text-align:right">${LOCATIONS[search.from].label} → ${LOCATIONS[search.to].label}</td></tr>
+          <tr><td class="muted">${returnSlot ? "Outbound" : "Route"}</td><td style="text-align:right">${placeLabel(search.from, search.columbusStop)} → ${placeLabel(search.to, search.columbusStop)}</td></tr>
           <tr><td class="muted">${returnSlot ? "Outbound Date" : "Date"}</td><td style="text-align:right">${formatDate(outbound.date || search.date)} · ${slotTimes(outbound, search.to)}</td></tr>
           ${outboundFlight ? `<tr><td class="muted">${returnSlot ? "Outbound Flight" : "Flight"}</td><td style="text-align:right">${esc(outboundFlight)}</td></tr>` : ""}
-          ${returnSlot ? `<tr><td class="muted">Return</td><td style="text-align:right">${LOCATIONS[search.to].label} → ${LOCATIONS[search.from].label}</td></tr>
+          ${returnSlot ? `<tr><td class="muted">Return</td><td style="text-align:right">${placeLabel(search.to, search.columbusStop)} → ${placeLabel(search.from, search.columbusStop)}</td></tr>
           <tr><td class="muted">Return Date</td><td style="text-align:right">${formatDate(returnSlot.date || search.returnDate)} · ${slotTimes(returnSlot, search.from)}</td></tr>` : ""}
           ${returnFlight ? `<tr><td class="muted">Return Flight</td><td style="text-align:right">${esc(returnFlight)}</td></tr>` : ""}
+          ${museum ? `<tr><td class="muted">Columbus Stop</td><td style="text-align:right">${esc(museum)}</td></tr>` : ""}
           <tr><td class="muted">Contact</td><td style="text-align:right">${esc(primary.phone)}</td></tr>
         </table>
       </div>
@@ -165,17 +173,18 @@ export default function Step5Confirmation({
             {
               icon: MapPin,
               label: returnSlot ? "Outbound" : "Route",
-              value: `${LOCATIONS[search.from].label} → ${LOCATIONS[search.to].label}`,
+              value: `${placeLabel(search.from, search.columbusStop)} → ${placeLabel(search.to, search.columbusStop)}`,
             },
             { icon: Calendar, label: returnSlot ? "Outbound Date" : "Date", value: `${formatDate(outbound.date || search.date)} · ${slotTimes(outbound, search.to)}` },
             ...(outboundFlight ? [{ icon: Plane, label: returnSlot ? "Outbound Flight" : "Flight", value: outboundFlight }] : []),
             ...(returnSlot
               ? [
-                  { icon: MapPin, label: "Return", value: `${LOCATIONS[search.to].label} → ${LOCATIONS[search.from].label}` },
+                  { icon: MapPin, label: "Return", value: `${placeLabel(search.to, search.columbusStop)} → ${placeLabel(search.from, search.columbusStop)}` },
                   { icon: Calendar, label: "Return Date", value: `${formatDate(returnSlot.date || search.returnDate)} · ${slotTimes(returnSlot, search.from)}` },
                   ...(returnFlight ? [{ icon: Plane, label: "Return Flight", value: returnFlight }] : []),
                 ]
               : []),
+            ...(museum ? [{ icon: MapPin, label: "Columbus Stop", value: museum }] : []),
             {
               icon: Users,
               label: "Passengers",

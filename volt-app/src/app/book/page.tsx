@@ -76,6 +76,7 @@ function BookingFlow() {
     pets: Number(params.get("pets") || 0),
     extraBags: Number(params.get("extraBags") || 0),
     roundTrip: params.get("roundTrip") === "true",
+    columbusStop: params.get("stop") === "museum" ? "museum" : "office",
     // Riders see departure times first; flight mode is opt-in (the homepage
     // passes hasFlight=true when its toggle is on). Any dates chosen on the
     // homepage seed the flight dates.

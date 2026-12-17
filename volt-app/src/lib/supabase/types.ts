@@ -173,6 +173,7 @@ export interface Database {
           military_discount_pending: boolean;   // verification pending — card held for full fare (or charged in full; discount refunded on approval)
           subtotal_cents: number;          // stored in cents to avoid float issues
           discount_cents: number;
+          columbus_stop?: string;          // 'office' | 'museum' — where they get on/off in Columbus (migration 049)
           booster_seats?: number;          // child booster seats asked for, 0–2 (migration 047)
           booster_fee_cents?: number;      // $15 each, part of total_cents, never discounted
           custom_fare?: boolean;           // subtotal_cents typed in by an owner/manager (custom price)

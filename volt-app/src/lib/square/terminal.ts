@@ -10,6 +10,7 @@ import { formatCode } from "@/lib/discount-codes";
 import { formatDateShort, formatTime12h } from "@/lib/format";
 import { LOCATIONS } from "@/lib/booking";
 import { snapshotPricing } from "@/lib/settings";
+import { holidayLegCount, tripFareDate } from "@/lib/holiday";
 import { buildSquareOrder, type OrderReservation } from "@/lib/square/orders";
 import {
   SIMULATED_DEVICE, cancelTerminalCheckout, createSquareOrder, createTerminalCheckout, getTerminalCheckout,
@@ -66,7 +67,7 @@ function legLabel(t: any): string {
 
 async function buildOrderFor(sb: Db, p: any) {
   const r = p.reservation;
-  const { pricing } = snapshotPricing(r.pricing_snapshot);
+  const { pricing, holidayDates } = snapshotPricing(r.pricing_snapshot);
   const orderResv: OrderReservation = {
     confirmationNumber: r.confirmation_number,
     adults: r.adults ?? 0,
@@ -85,6 +86,7 @@ async function buildOrderFor(sb: Db, p: any) {
       : r.discount_code?.code ? `Discount code ${formatCode(r.discount_code.code)}`
       : r.discount_cents > 0 ? "Discount" : null,
     pricing,
+    holidayLegs: [holidayLegCount([tripFareDate(r.trip)], holidayDates) > 0, holidayLegCount([tripFareDate(r.return_trip)], holidayDates) > 0],
     outboundLabel: legLabel(r.trip),
     returnLabel: r.is_round_trip ? legLabel(r.return_trip) : null,
   };

@@ -26,6 +26,8 @@ import { generateConfirmationNumber, militaryDiscountCents } from "@/lib/booking
 import { DEFAULT_SETTINGS, militaryAmount, type AppSettings } from "@/lib/settings";
 import { normalizeTipCents } from "@/lib/tips";
 import { boosterFeeCents, clampBoosters, withBoosterNote } from "@/lib/booster";
+import { normalizeColumbusStop, type ColumbusStop } from "@/lib/columbus-stop";
+import { fareDollars, holidayDatesFor, holidayLegCount } from "@/lib/holiday";
 import { ilikeExact, normalizeEmail, normalizePhone, sameContact } from "@/lib/customer-match";
 import { normalizeAttribution, type Attribution } from "@/lib/attribution";
 import { normalizeHeardFrom, normalizeHeardFromOther, type HeardFrom } from "@/lib/heard-from";
@@ -61,6 +63,7 @@ export interface CheckoutPayload {
   children: number;
   pets: number;
   extraBags: number;
+  columbusStop: ColumbusStop; // Volt's office or the Infantry Museum
   boosterSeats: number;  // child booster seats (0–2, at most one per child)
   primaryPassenger: { name: string; phone: string; email: string };
   additionalPassengers: string[];
@@ -87,6 +90,7 @@ export function normalizePayload(body: Record<string, unknown>): CheckoutPayload
     children: count(body.children, 0),
     pets: count(body.pets, 0),
     extraBags: count(body.extraBags, 0),
+    columbusStop: normalizeColumbusStop(body.columbusStop),
     boosterSeats: clampBoosters(body.boosterSeats, count(body.children, 0)),
     primaryPassenger: { name: text(p.name, 120), phone: text(p.phone, 30), email: text(p.email, 200).toLowerCase() },
     additionalPassengers: (Array.isArray(body.additionalPassengers) ? body.additionalPassengers : [])
@@ -203,12 +207,10 @@ export function priceCheckout(
   militaryStatus: string | null,
   code: DiscountCodeTerms | null = null,
   settings: AppSettings = DEFAULT_SETTINGS,
+  legDates: (string | null)[] = [],   // tripFareDate() of the trips booked, for holiday seats
 ): CheckoutPrice | { error: string } {
-  const P = settings.pricing;
-  const oneWayDollars =
-    payload.adults * P.adult + payload.children * P.child +
-    payload.pets * P.pet + payload.extraBags * P.extraBag;
-  const subtotalCents = Math.round(oneWayDollars * (payload.isRoundTrip ? 2 : 1) * 100);
+  const holidayLegs = holidayLegCount(legDates, holidayDatesFor(legDates));
+  const subtotalCents = Math.round(fareDollars(payload, settings.pricing, payload.isRoundTrip ? 2 : 1, holidayLegs) * 100);
   const tipCents = payload.tipCents;
   const boosterCents = boosterFeeCents(payload.boosterSeats);
   const addOnCents = boosterCents + tipCents;
@@ -508,6 +510,7 @@ export async function finalizeCheckout(
         children: payload.children,
         pets: payload.pets,
         extra_bags: payload.extraBags,
+        columbus_stop: payload.columbusStop ?? "office",
         // Checkouts started before boosters existed have no count.
         booster_seats: payload.boosterSeats ?? 0,
         booster_fee_cents: boosterFeeCents(payload.boosterSeats ?? 0),

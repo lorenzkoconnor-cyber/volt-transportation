@@ -36,6 +36,9 @@ import { cashReceivedError, cashReceivedNote } from "@/lib/cash";
 import { loadMessageInfo, notifyConfirmation, notifyUpdated } from "@/lib/reservation-messages";
 import { loadAppSettings } from "@/lib/settings-server";
 import { snapshotFrom, snapshotPricing } from "@/lib/settings";
+import { holidayDatesFor, holidayLegCount, tripFareDate } from "@/lib/holiday";
+import { addressError, parseAddress } from "@/lib/address";
+import { MUSEUM } from "@/lib/columbus-stop";
 import { alertIfShortNotice } from "@/lib/notifications/alerts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -384,6 +387,12 @@ export async function createStaffReservation(
   const { payload } = input;
   if (!input.termsAgreed) return { error: "Confirm the customer agreed to the Terms & Conditions." };
 
+  for (const [on, address, which] of [
+    [input.door.pickup, input.door.pickupAddress, "Pickup"], [input.door.dropoff, input.door.dropoffAddress, "Drop-off"],
+  ] as const) {
+    const bad = on ? addressError(parseAddress(address)) : null;
+    if (bad) return { error: `${which} address: ${bad}` };
+  }
   const customErr = customExtrasError(employee.role, input);
   if (customErr) return { error: customErr, status: 403 };
   const legs = await loadLegTrips(sb, payload, employee.role);
@@ -402,7 +411,9 @@ export async function createStaffReservation(
   const rates: StaffRates = { pricing: settings.pricing, militaryAmount: settings.military.amount };
   const comp = payment.method === "comp";
   const customFare = !comp && input.discount.kind === "price";
-  const subtotalCents = comp ? staffSubtotalCents(payload, rates) : staffFareCents(payload, input.discount, rates);
+  const legDates = [legs.out, legs.ret].filter(Boolean).map(tripFareDate);
+  const counts = { ...payload, holidayLegs: holidayLegCount(legDates, holidayDatesFor(legDates)) };
+  const subtotalCents = comp ? staffSubtotalCents(counts, rates) : staffFareCents(counts, input.discount, rates);
   const { pickupFeeCents, dropoffFeeCents } = doorFees(input.door, settings.doorService);
   const doorCents = pickupFeeCents + dropoffFeeCents;
   const boosterCents = boosterFeeCents(payload.boosterSeats);
@@ -482,6 +493,7 @@ export async function createStaffReservation(
         subtotal_cents: subtotalCents,
         discount_cents: discount.discountCents,
         custom_fare: customFare,
+        columbus_stop: payload.columbusStop,
         pickup_fee_cents: pickupFeeCents,
         booster_seats: payload.boosterSeats,
         booster_fee_cents: boosterCents,
@@ -493,7 +505,7 @@ export async function createStaffReservation(
         is_military: discount.isMilitary,
         discount_code_id: discount.codeRow?.id ?? null,
         created_by_employee_id: employee.id,
-        pricing_snapshot: snapshotFrom(settings),
+        pricing_snapshot: snapshotFrom(settings, legDates),
         terms_acceptance: "verbal",
         terms_accepted_at: new Date().toISOString(),
         sms_consent: !!payload.smsConsent,
@@ -536,6 +548,7 @@ export async function createStaffReservation(
         ...(customFare ? [`Custom price: fare ${formatCents(subtotalCents)}`] : []),
         ...[legs.out, legs.ret].filter((t) => t?.is_private).map((t) => `Private van: ${legLabel(t)}`),
         ...[legs.out, legs.ret].filter((t) => t?.is_custom && !t?.is_private).map((t) => `Custom-time departure: ${legLabel(t)}`),
+        ...(payload.columbusStop === "museum" ? [`Columbus stop: ${MUSEUM.name}`] : []),
         ...(input.door.pickup ? [`Door pickup at ${input.door.pickupAddress} (${formatCents(pickupFeeCents)})`] : []),
         ...(input.door.dropoff ? [`Door drop-off at ${input.door.dropoffAddress} (${formatCents(dropoffFeeCents)})`] : []),
         ...(payload.boosterSeats > 0 ? [`${boosterLabel(payload.boosterSeats)} requested (${formatCents(boosterCents)})`] : []),
@@ -617,6 +630,7 @@ export interface EditPlan {
   discount: ResolvedDiscount;
   pickupFeeCents: number;
   dropoffFeeCents: number;
+  holidayDates: string[];       // trip dates charged at the holiday seat price
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -650,7 +664,14 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
   // never re-prices an existing booking).
   const snap = snapshotPricing(resv.pricing_snapshot);
   const rates: StaffRates = { pricing: snap.pricing, militaryAmount: snap.militaryAmount };
-  const subtotalCents = staffFareCents(payload, input.discount, rates);
+  // Holiday seats: a trip date the booking already had keeps the price it was sold at.
+  const legDates = [legs.out, legs.ret].filter(Boolean).map(tripFareDate);
+  const holidayDates = holidayDatesFor(legDates, {
+    currentDates: [tripFareDate(resv.trip), resv.is_round_trip ? tripFareDate(resv.return_trip) : null],
+    paidDates: snap.holidayDates,
+  });
+  const fareCounts = { ...payload, holidayLegs: holidayLegCount(legDates, holidayDates) };
+  const subtotalCents = staffFareCents(fareCounts, input.discount, rates);
   const discount = await resolveDiscount(sb, input.discount, subtotalCents, resv.discount_code_id ?? null, rates);
   if ("error" in discount) return discount;
   // Door service can be added or removed; the tip already on the booking stays.
@@ -669,6 +690,7 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
       payload.adults === resv.adults && payload.children === resv.children &&
       payload.pets === resv.pets && payload.extraBags === resv.extra_bags &&
       payload.boosterSeats === (resv.booster_seats ?? 0) &&
+      payload.columbusStop === (resv.columbus_stop ?? "office") &&
       priceChangeCents === 0 &&
       outFlight(resv.reservation_flights ?? []) === outFlight(buildFlightRows("x", payload));
     if (!same) return { error: "The outbound trip has left — only the return trip can be changed now." };
@@ -717,6 +739,9 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
   if (oldDiscountKey !== newDiscountKey && !(customFare && discount.discountCents === 0 && !resv.discount_cents)) {
     s.push(discount.discountCents > 0 ? `Discount: ${discount.label || "custom"} (−${formatCents(discount.discountCents)})` : "Discount removed");
   }
+  if ((resv.columbus_stop ?? "office") !== payload.columbusStop) {
+    s.push(`Columbus stop: now ${payload.columbusStop === "museum" ? MUSEUM.name : "Volt's office"}`);
+  }
   const doorLine = (label: string, had: string | null, on: boolean, address: string, fee: number, oldFee: number) => {
     if (!had && on) s.push(`${label} added: ${address} (${formatCents(fee)})`);
     else if (had && !on) s.push(`${label} removed`);
@@ -740,6 +765,7 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
     discount,
     pickupFeeCents,
     dropoffFeeCents,
+    holidayDates,
   };
 }
 
@@ -946,8 +972,11 @@ export async function finishEdit(sb: Db, changeId: string, cashRows: Record<stri
       children: payload.children,
       pets: payload.pets,
       extra_bags: payload.extraBags,
+      columbus_stop: payload.columbusStop,
       booster_seats: payload.boosterSeats,
       booster_fee_cents: boosterFeeCents(payload.boosterSeats),
+      ...(plan.holidayDates.length || snapshotPricing(resv.pricing_snapshot).holidayDates.length
+        ? { pricing_snapshot: { ...(resv.pricing_snapshot ?? {}), holiday_dates: plan.holidayDates } } : {}),
       special_notes: payload.specialNotes || null,
       subtotal_cents: plan.subtotalCents,
       discount_cents: plan.discount.discountCents,
@@ -998,7 +1027,7 @@ function serializeInput(input: StaffInput) {
   const p = input.payload;
   return {
     tripId: p.tripId, returnTripId: p.returnTripId, isRoundTrip: p.isRoundTrip,
-    adults: p.adults, children: p.children, pets: p.pets, extraBags: p.extraBags, boosterSeats: p.boosterSeats,
+    adults: p.adults, children: p.children, pets: p.pets, extraBags: p.extraBags, boosterSeats: p.boosterSeats, columbusStop: p.columbusStop,
     additionalPassengers: p.additionalPassengers, specialNotes: p.specialNotes, flights: p.flights,
     smsConsent: p.smsConsent, tipCents: p.tipCents,
     customer: input.customer, discount: input.discount, termsAgreed: input.termsAgreed, door: input.door,
@@ -1008,7 +1037,7 @@ function serializeInput(input: StaffInput) {
 function snapshot(r: any) {
   return {
     trip_id: r.trip_id, return_trip_id: r.return_trip_id, is_round_trip: r.is_round_trip,
-    adults: r.adults, children: r.children, pets: r.pets, extra_bags: r.extra_bags, booster_seats: r.booster_seats,
+    adults: r.adults, children: r.children, pets: r.pets, extra_bags: r.extra_bags, booster_seats: r.booster_seats, columbus_stop: r.columbus_stop,
     subtotal_cents: r.subtotal_cents, discount_cents: r.discount_cents, total_cents: r.total_cents,
     pickup_fee_cents: r.pickup_fee_cents, dropoff_fee_cents: r.dropoff_fee_cents, booster_fee_cents: r.booster_fee_cents, tip_cents: r.tip_cents,
     pickup_address: r.pickup_address, dropoff_address: r.dropoff_address,

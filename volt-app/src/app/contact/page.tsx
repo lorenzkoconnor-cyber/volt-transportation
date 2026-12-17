@@ -8,15 +8,16 @@ import Footer from "@/components/layout/Footer";
 import MapsLink from "@/components/ui/MapsLink";
 import { useAppSettings } from "@/context/SettingsContext";
 import { TEAM } from "@/lib/team";
-import { LOBBY_OPEN_SENTENCE } from "@/lib/site-copy";
+import HoursExplainer from "@/components/ui/HoursExplainer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Phone, Mail, Clock, CheckCircle, MapPin, ArrowRight } from "lucide-react";
+import { Phone, Mail, CheckCircle, MapPin, ArrowRight } from "lucide-react";
 
 export default function ContactPage() {
-  const { business: b } = useAppSettings();
+  const settings = useAppSettings();
+  const b = settings.business;
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +63,9 @@ export default function ContactPage() {
         </section>
 
         <section className="pb-24 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-5xl mx-auto mb-8">
+            <HoursExplainer settings={settings} />
+          </div>
           <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Contact info */}
             <div className="space-y-5">
@@ -110,15 +114,6 @@ export default function ContactPage() {
                 <a href={`mailto:${b.email}`} className="text-[#A1A1AA] hover:text-white text-sm transition-colors break-all">
                   {b.email}
                 </a>
-              </div>
-
-              <div className="glass rounded-2xl p-6">
-                <div className="w-10 h-10 rounded-xl bg-[#FCC300]/15 flex items-center justify-center mb-4">
-                  <Clock className="w-5 h-5 text-[#FCC300]" />
-                </div>
-                <h3 className="text-white font-semibold mb-1">Office Hours</h3>
-                <p className="text-[#A1A1AA] text-sm">{b.hours}</p>
-                <p className="text-[#A1A1AA] text-xs mt-2">{LOBBY_OPEN_SENTENCE}</p>
               </div>
 
               <div className="glass rounded-xl p-5 border border-[#FCC300]/20">

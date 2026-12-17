@@ -5,6 +5,8 @@ import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Check, Info } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
+import { HOLIDAY_SEAT } from "@/lib/holiday";
+import { HOLIDAY_SENTENCE } from "@/lib/site-copy";
 import { dollars, type AppSettings } from "@/lib/settings";
 import { CANCEL_NOTICE_HOURS } from "@/lib/booking";
 
@@ -110,6 +112,10 @@ export default async function PricingPage() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                  <div className="p-6 border-t border-white/8">
+                    <p className="text-white font-semibold">Holiday price: ${HOLIDAY_SEAT} per seat</p>
+                    <p className="text-[#A1A1AA] text-sm mt-1">{HOLIDAY_SENTENCE}</p>
                   </div>
                   {settings.military.enabled && (
                   <div className="p-5 bg-[#FCC300]/5 border-t border-[#FCC300]/20 flex items-start gap-2">

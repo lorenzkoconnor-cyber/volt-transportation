@@ -116,7 +116,7 @@ export default function AboutPage() {
               <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Inside Our Columbus Terminal</h2>
               <p className="text-[#A1A1AA] max-w-xl mx-auto">
                 Check in at the front desk, then settle into a comfortable lounge while you wait for your shuttle.
-                The lobby is open for every departure and arrival, day or night.
+                The lobby is open for every booked trip, day or night.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">

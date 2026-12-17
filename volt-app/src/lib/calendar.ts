@@ -3,6 +3,7 @@
 // turning booked trips + staff events into one sorted list per day, and the
 // dates a repeating event lands on. No I/O.
 
+import type { VipTrip } from "./vip.ts";
 import { shiftClock, legTimes, type ClockPoint } from "./trip-timeline.ts";
 
 export type EventCategory = "cleaning" | "maintenance" | "meeting" | "task" | "other";
@@ -101,7 +102,12 @@ export interface StaffItem {
   createdByName: string | null;
 }
 
-export type CalendarItem = TripItem | StaffItem;
+/** A VIP Suburban trip, added by an owner (purple). */
+export interface VipItem { type: "vip"; id: string; date: string; time: string; trip: VipTrip }
+
+export type CalendarItem = TripItem | StaffItem | VipItem;
+
+export const vipItem = (trip: VipTrip): VipItem => ({ type: "vip", id: trip.id, date: trip.date, time: trip.time, trip });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -153,7 +159,7 @@ export function groupByDay(items: CalendarItem[]): Map<string, CalendarItem[]> {
   // Trips sort by when the van leaves Volt (the time each card leads with);
   // one that leaves the day before comes first. All-day events stay on top.
   const key = (it: CalendarItem) =>
-    it.type === "staff" ? it.time ?? "" : `${it.leaveVolt.date < it.date ? "!" : ""}${it.leaveVolt.time}`;
+    it.type === "staff" || it.type === "vip" ? it.time ?? "" : `${it.leaveVolt.date < it.date ? "!" : ""}${it.leaveVolt.time}`;
   for (const list of map.values()) {
     list.sort((a, b) => key(a).localeCompare(key(b)));
   }
@@ -178,6 +184,10 @@ export function isPastItem(it: CalendarItem, nowStamp: string): boolean {
   if (it.type === "staff") {
     const t = it.endTime ?? it.time;
     return t ? `${it.date} ${t}` < nowStamp : it.date < nowStamp.slice(0, 10);
+  }
+  if (it.type === "vip") {
+    const end = shiftClock(it.date, it.time, 120); // no end time is kept; allow about 2 hours
+    return `${end.date} ${end.time}` < nowStamp;
   }
   return `${it.atAtl.date} ${it.atAtl.time.slice(0, 5)}` < nowStamp;
 }

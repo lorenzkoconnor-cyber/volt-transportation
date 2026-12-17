@@ -1,20 +1,21 @@
 // ─── House (door-to-door) stops per trip ──────────────────────────────────────
-// A booking's house pickup rides its FIRST leg; its house drop-off rides its
-// LAST leg (the return trip on a round trip, else the same trip).
+// Which leg each stop rides is decided in columbus-stop.ts (legStops): house
+// pickup when leaving Columbus, house drop-off when coming back.
+
+import { legStops, type LegStops } from "@/lib/columbus-stop";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export interface HouseStops { pickups: number; dropoffs: number }
+export interface HouseStops { pickups: number; dropoffs: number; museum: number }   // museum = riders getting on / off at the Infantry Museum
 
-export function houseStopsForTrip(tripId: string, resv: {
-  trip_id: string | null; return_trip_id: string | null; is_round_trip?: boolean | null;
-  pickup_address: string | null; dropoff_address: string | null;
-}): HouseStops {
-  const lastLeg = resv.is_round_trip && resv.return_trip_id ? resv.return_trip_id : resv.trip_id;
-  return {
-    pickups: resv.pickup_address && resv.trip_id === tripId ? 1 : 0,
-    dropoffs: resv.dropoff_address && lastLeg === tripId ? 1 : 0,
-  };
+/** Where a booking gets on / off in Columbus on this trip. `resv.trip` is its first leg, with route(origin_key). */
+export function stopsForTrip(tripId: string, resv: {
+  trip_id: string | null; is_round_trip?: boolean | null;
+  pickup_address: string | null; dropoff_address: string | null; columbus_stop?: string | null;
+  trip?: { route?: { origin_key?: string | null } | null } | null;
+}): LegStops {
+  const first = resv.trip?.route?.origin_key ?? "columbus";
+  return legStops(resv, resv.trip_id === tripId ? first : first === "atl" ? "columbus" : "atl");
 }
 
 /** House stops on each of these trips, keyed by trip id (trips with none are left out). */
@@ -24,17 +25,22 @@ export async function loadHouseStops(sb: any, tripIds: string[]): Promise<Record
   const list = ids.join(",");
   const { data } = await sb
     .from("reservations")
-    .select("trip_id, return_trip_id, is_round_trip, pickup_address, dropoff_address")
+    .select("trip_id, return_trip_id, is_round_trip, adults, children, pickup_address, dropoff_address, columbus_stop, trip:trips!reservations_trip_id_fkey(route:routes(origin_key))")
     .or(`trip_id.in.(${list}),return_trip_id.in.(${list})`)
     .neq("status", "cancelled")
     .is("deleted_at", null);
   const out: Record<string, HouseStops> = {};
   for (const r of data ?? []) {
     for (const id of ids) {
-      const s = houseStopsForTrip(id, r);
-      if (!s.pickups && !s.dropoffs) continue;
-      const cur = out[id] ?? { pickups: 0, dropoffs: 0 };
-      out[id] = { pickups: cur.pickups + s.pickups, dropoffs: cur.dropoffs + s.dropoffs };
+      if (r.trip_id !== id && !(r.is_round_trip && r.return_trip_id === id)) continue;
+      const s = stopsForTrip(id, r);
+      if (!s.pickup && !s.dropoff && !s.museum) continue;
+      const cur = out[id] ?? { pickups: 0, dropoffs: 0, museum: 0 };
+      out[id] = {
+        pickups: cur.pickups + (s.pickup ? 1 : 0),
+        dropoffs: cur.dropoffs + (s.dropoff ? 1 : 0),
+        museum: cur.museum + (s.museum ? (r.adults ?? 0) + (r.children ?? 0) : 0),
+      };
     }
   }
   return out;

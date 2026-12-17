@@ -99,7 +99,7 @@ export default function FlightFields({ title, direction, flight, minDate, onChan
           </SelectTrigger>
           <SelectContent className="bg-[#171717] border-white/10">
             {ATL_TERMINALS.map((t) => (
-              <SelectItem key={t} value={t} className="text-white focus:bg-white/10">{t}</SelectItem>
+              <SelectItem key={t} value={t} className="text-white focus:bg-white/10 focus:**:text-white!">{t}</SelectItem>
             ))}
           </SelectContent>
         </Select>

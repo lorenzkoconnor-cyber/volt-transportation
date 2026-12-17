@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatTime12h, formatDateLong } from "@/lib/format";
-import { TripTime, HouseTag } from "@/components/admin/TripTags";
+import { TripTime, HouseTag, MuseumTag } from "@/components/admin/TripTags";
 import {
   ArrowLeft, Phone, CheckCircle2, XCircle, UserX, MapPin,
   MessageSquare, Loader2, AlertCircle, Plane, ChevronRight, Home, QrCode,
@@ -35,6 +35,7 @@ interface Passenger {
   houseDropoff: boolean;
   pickupAddress: string;
   dropoffAddress: string;
+  museum: "pickup" | "dropoff" | null;   // gets on / off at the Infantry Museum
   rideAlong: boolean;
 }
 
@@ -99,6 +100,7 @@ function ManifestContent() {
         houseDropoff: p.isPrimary && b.houseDropoff,
         pickupAddress: p.isPrimary ? b.pickupAddress : "",
         dropoffAddress: p.isPrimary ? b.dropoffAddress : "",
+        museum: b.museum,
         rideAlong: b.rideAlong,
       })))
     );
@@ -219,6 +221,7 @@ function ManifestContent() {
             const n = passengers.reduce((k, p) => k + (p.housePickup ? 1 : 0) + (p.houseDropoff ? 1 : 0), 0);
             return n > 0 ? <HouseTag count={n} className="mt-1.5" /> : null;
           })()}
+          <MuseumTag count={passengers.filter((p) => p.museum).length} className="mt-1.5" />
         </div>
       </div>
 
@@ -350,6 +353,7 @@ function ManifestContent() {
                           <Home className="w-3 h-3" />House {p.housePickup ? "pickup" : "drop-off"}: address shows for the driver on this trip
                         </span>
                       )}
+                      {p.museum && <MuseumTag />}
                       {p.rideAlong && p.isPrimary && <span className="text-green-400">Ride-along</span>}
                     </div>
                   </div>

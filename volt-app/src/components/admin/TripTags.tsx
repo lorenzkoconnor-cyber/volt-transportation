@@ -1,4 +1,4 @@
-import { Home, Link2, MessageSquare, PlaneLanding } from "lucide-react";
+import { Home, Landmark, Link2, MessageSquare, PlaneLanding } from "lucide-react";
 import { staffTripTime } from "@/lib/trip-timeline";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -41,6 +41,19 @@ export function HouseTag({ pickup, dropoff, count, solid = false, className = ""
       solid ? "bg-orange-500 border-orange-300 text-white" : "bg-orange-500/15 border-orange-400/40 text-orange-300"
     } ${className}`}>
       <Home className="w-3 h-3" />{label}
+    </span>
+  );
+}
+
+// Riders getting on / off at the National Infantry Museum instead of Volt's office.
+export function MuseumTag({ count, className = "" }: {
+  count?: number;      // trip-level: how many riders use the museum stop
+  className?: string;
+}) {
+  if (count === 0) return null;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border border-cyan-300/50 bg-cyan-800 px-2 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap ${className}`}>
+      <Landmark className="w-3 h-3" />Museum{count ? ` · ${count}` : ""}
     </span>
   );
 }

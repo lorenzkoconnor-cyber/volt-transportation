@@ -6,12 +6,14 @@ import { useAppSettings } from "@/context/SettingsContext";
 export default function PriceSummary({
   search,
   compact = false,
+  legDates,
 }: {
   search: BookingSearch;
   compact?: boolean;
+  legDates?: (string | null | undefined)[];   // the departures picked; defaults to the dates searched
 }) {
   const { pricing } = useAppSettings();
-  const { lines, total } = calcPrice(search, { pricing });
+  const { lines, total } = calcPrice(search, { pricing, legDates });
 
   if (compact) {
     return (

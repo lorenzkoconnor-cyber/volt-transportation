@@ -9,18 +9,21 @@ import { canAccessRoute } from "@/lib/permissions";
 import { easternToday, formatTime12h, formatDateLong } from "@/lib/format";
 import { atlSpot } from "@/lib/trip-timeline";
 import {
-  addDays, addMonths, monthGrid, monthStart, weekday, tripItem, staffItem, groupByDay, categoryLabel, easternNowStamp, isPastItem,
+  addDays, addMonths, monthGrid, monthStart, weekday, tripItem, staffItem, vipItem, groupByDay, categoryLabel, easternNowStamp, isPastItem,
   type CalendarItem, type TripItem, type StaffItem,
 } from "@/lib/calendar";
 import { CalendarEventModal } from "@/components/admin/CalendarEventModal";
 import { loadMerges } from "@/lib/trip-merge";
-import { HouseTag, MergedTag, SpecialRequestTag } from "@/components/admin/TripTags";
+import { VipCard, VipTripModal } from "@/components/admin/VipTrips";
+import { fetchVipTrips, placeShort, type VipTrip } from "@/lib/vip";
+import { MUSEUM } from "@/lib/columbus-stop";
+import { HouseTag, MergedTag, MuseumTag, SpecialRequestTag } from "@/components/admin/TripTags";
 import type { TripRiderBooking } from "@/lib/trip-riders-server";
 import { fetchTripTags, type HouseStops } from "@/lib/house-stops";
 import { Button } from "@/components/ui/button";
 import {
   ChevronLeft, ChevronRight, Plus, Loader2, AlertTriangle, Truck, Plane, Sparkles, Wrench, Users2,
-  ClipboardList, StickyNote, ChevronDown, Pencil, Radio, Home, MessageSquare,
+  ClipboardList, Crown, Landmark, StickyNote, ChevronDown, Pencil, Radio, Home, MessageSquare,
 } from "lucide-react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -35,6 +38,7 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STYLE = {
   departure: { card: "bg-[#2563EB] text-white", dot: "bg-[#3B82F6]", sub: "text-blue-100" },
   pickup:    { card: "bg-[#15803D] text-white", dot: "bg-[#22C55E]", sub: "text-green-100" },
+  vip:       { card: "bg-[#7E22CE] text-white", dot: "bg-[#A855F7]", sub: "text-purple-100" },
   staff:     { card: "bg-[#FCC300] text-[#0A0A0A]", dot: "bg-[#FCC300]", sub: "text-[#0A0A0A]/70" },
 } as const;
 
@@ -48,6 +52,7 @@ function shortDate(d: string, opts: Intl.DateTimeFormatOptions = { month: "short
 }
 
 function itemIcon(it: CalendarItem) {
+  if (it.type === "vip") return Crown;
   if (it.type !== "staff") return it.type === "departure" ? Truck : Plane;
   return STAFF_ICONS[it.category] ?? StickyNote;
 }
@@ -62,6 +67,7 @@ export default function CalendarPage() {
   const role = useDashboardRole();
   const settings = useAppSettings();
   const canEdit = role === "owner" || role === "manager";
+  const canAddVip = role === "owner";
   const canOpenBookings = canAccessRoute("/dashboard/reservations", role);
 
   const today = easternToday();
@@ -72,6 +78,8 @@ export default function CalendarPage() {
   // House (door-to-door) stops per trip id.
   const [house, setHouse] = useState<Record<string, HouseStops>>({});
   const houseCount = (id: string) => (house[id]?.pickups ?? 0) + (house[id]?.dropoffs ?? 0);
+  const museumCount = (id: string) => house[id]?.museum ?? 0;
+  const [vipModal, setVipModal] = useState<{ trip: VipTrip | null; date: string } | null>(null);
   const [merged, setMerged] = useState<Set<string>>(new Set());   // trips that are half of a merge
   const [requests, setRequests] = useState<Record<string, number>>({});
   const requestCount = (id: string) => requests[id] ?? 0;
@@ -87,7 +95,7 @@ export default function CalendarPage() {
   const hi = weekDays[6] > grid.at(-1)!.at(-1)! ? weekDays[6] : grid.at(-1)!.at(-1)!;
 
   const load = useCallback(async () => {
-    const [tripsRes, eventsRes] = await Promise.all([
+    const [tripsRes, eventsRes, vip] = await Promise.all([
       sb.from("trips")
         .select(
           "id, departure_date, departure_time, seats_booked, total_capacity, status, " +
@@ -103,11 +111,12 @@ export default function CalendarPage() {
         .select("id, title, notes, category, event_date, start_time, end_time, series_id, created_by_name")
         .gte("event_date", lo).lte("event_date", hi)
         .limit(2000),
+      fetchVipTrips(lo, hi),
     ]);
     if (tripsRes.error || eventsRes.error) {
       setError((tripsRes.error ?? eventsRes.error).message);
     } else {
-      setError("");
+      setError(vip.error);
       const merges = await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id));
       const tripItems: TripItem[] = (tripsRes.data ?? []).map((t: any) => tripItem(t, settings.schedule.toAtl.durationMinutes));
       // A merged pickup's van left Volt with its drop-off.
@@ -120,6 +129,7 @@ export default function CalendarPage() {
       setItems([
         ...tripItems,
         ...(eventsRes.data ?? []).map(staffItem),
+        ...vip.trips.map(vipItem),
       ]);
       const tripIds = (tripsRes.data ?? []).map((t: any) => t.id);
       const tags = await fetchTripTags(tripIds);
@@ -183,7 +193,8 @@ export default function CalendarPage() {
   };
 
   const openItem = (it: CalendarItem) => {
-    if (it.type === "staff" && canEdit) setModal({ event: it, date: it.date });
+    if (it.type === "vip" && canAddVip) setVipModal({ trip: it.trip, date: it.date });
+    else if (it.type === "staff" && canEdit) setModal({ event: it, date: it.date });
     else pick(it.date, it.id);
   };
 
@@ -212,6 +223,12 @@ export default function CalendarPage() {
             <Button variant="outline" size="sm" onClick={() => moveWeek(1)} aria-label="Next 7 days"
               className="border-white/15 text-white hover:bg-white/5 rounded-l-none border-l-0"><ChevronRight className="w-4 h-4" /></Button>
           </div>
+          {canAddVip && (
+            <Button size="sm" onClick={() => setVipModal({ trip: null, date: selected })}
+              className="bg-[#7E22CE] hover:bg-[#9333EA] text-white font-semibold">
+              <Crown className="w-4 h-4 mr-1" /> Add VIP Trip
+            </Button>
+          )}
           {canEdit && (
             <Button size="sm" onClick={() => setModal({ event: null, date: selected })}
               className="bg-[#FCC300] hover:bg-[#FFD54A] text-[#0A0A0A] font-semibold">
@@ -225,6 +242,7 @@ export default function CalendarPage() {
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#A1A1AA]">
         <span className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-full ${STYLE.departure.dot}`} />Depart from Volt (to ATL)</span>
         <span className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-full ${STYLE.pickup.dot}`} />Pick up at ATL</span>
+        <span className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-full ${STYLE.vip.dot}`} />VIP Suburban</span>
         <span className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-full ${STYLE.staff.dot}`} />Staff events &amp; tasks</span>
       </div>
 
@@ -267,7 +285,19 @@ export default function CalendarPage() {
                     return (
                       <button key={it.id} onClick={() => openItem(it)} title={past ? "Already happened" : undefined}
                         className={`w-full text-left rounded-lg px-2 py-1.5 ${s.card} hover:brightness-110 transition`}>
-                        {it.type === "staff" ? (
+                        {it.type === "vip" ? (
+                          <>
+                            <div className="flex items-center gap-1.5">
+                              <Icon className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span className="text-sm font-semibold tabular-nums">{formatTime12h(it.time)}</span>
+                            </div>
+                            <div className="text-xs font-semibold leading-snug">VIP Suburban</div>
+                            {it.trip.from && <div className="text-xs leading-snug break-words">{placeShort(it.trip.from)} → {placeShort(it.trip.to)}</div>}
+                            <div className={`text-[11px] leading-snug mt-0.5 ${s.sub}`}>
+                              {it.trip.customerName} · {it.trip.driverName ?? "no driver"}
+                            </div>
+                          </>
+                        ) : it.type === "staff" ? (
                           <>
                             <div className="flex items-center gap-1.5">
                               <Icon className="w-3.5 h-3.5 flex-shrink-0" />
@@ -295,6 +325,7 @@ export default function CalendarPage() {
                             </div>
                             {merged.has(it.id) && <div className="text-[11px] font-semibold mt-0.5">🔗 Merged</div>}
                             {houseCount(it.id) > 0 && <HouseTag count={houseCount(it.id)} solid className="mt-1" />}
+                            {museumCount(it.id) > 0 && <MuseumTag count={museumCount(it.id)} className="mt-1" />}
                             {requestCount(it.id) > 0 && <SpecialRequestTag count={requestCount(it.id)} solid className="mt-1" />}
                           </>
                         )}
@@ -334,6 +365,7 @@ export default function CalendarPage() {
               const dep = list.filter((i) => i.type === "departure").length;
               const pu = list.filter((i) => i.type === "pickup").length;
               const st = list.filter((i) => i.type === "staff").length;
+              const vips = list.filter((i) => i.type === "vip").length;
               const hs = list.reduce((n, i) => n + (i.type === "staff" ? 0 : houseCount(i.id)), 0);
               const rq = list.reduce((n, i) => n + (i.type === "staff" ? 0 : requestCount(i.id)), 0);
               const inMonth = d.slice(0, 7) === monthAnchor.slice(0, 7);
@@ -348,6 +380,7 @@ export default function CalendarPage() {
                   <div className="mt-1 space-y-0.5 text-[11px] text-[#D4D4D8] leading-tight">
                     {dep > 0 && <div className="flex items-center gap-1"><span className={`w-2 h-2 rounded-full flex-shrink-0 ${STYLE.departure.dot}`} />{dep}<span className="hidden md:inline"> depart{dep !== 1 ? "s" : ""}</span></div>}
                     {pu > 0 && <div className="flex items-center gap-1"><span className={`w-2 h-2 rounded-full flex-shrink-0 ${STYLE.pickup.dot}`} />{pu}<span className="hidden md:inline"> pickup{pu !== 1 ? "s" : ""}</span></div>}
+                    {vips > 0 && <div className="flex items-center gap-1"><span className={`w-2 h-2 rounded-full flex-shrink-0 ${STYLE.vip.dot}`} />{vips}<span className="hidden md:inline"> VIP</span></div>}
                     {st > 0 && <div className="flex items-center gap-1"><span className={`w-2 h-2 rounded-full flex-shrink-0 ${STYLE.staff.dot}`} />{st}<span className="hidden md:inline"> task{st !== 1 ? "s" : ""}</span></div>}
                     {hs > 0 && <div className="flex items-center gap-1 text-orange-300 font-semibold"><Home className="w-2.5 h-2.5 flex-shrink-0" />{hs}<span className="hidden md:inline"> house</span></div>}
                     {rq > 0 && <div className="flex items-center gap-1 text-[#FCC300] font-semibold"><MessageSquare className="w-2.5 h-2.5 flex-shrink-0" />{rq}<span className="hidden md:inline"> request{rq !== 1 ? "s" : ""}</span></div>}
@@ -375,15 +408,21 @@ export default function CalendarPage() {
           </div>
           <div className="space-y-2">
             {dayItems.map((it) =>
-              it.type === "staff"
+              it.type === "vip"
+                ? <VipCard key={it.id} trip={it.trip} onEdit={canAddVip ? () => setVipModal({ trip: it.trip, date: it.date }) : undefined} />
+                : it.type === "staff"
                 ? <StaffRow key={it.id} item={it} canEdit={canEdit} onEdit={() => setModal({ event: it, date: it.date })} />
-                : <TripRow key={it.id} item={it} merged={merged.has(it.id)} houseStops={houseCount(it.id)} requests={requestCount(it.id)} open={expanded === it.id} canOpenBookings={canOpenBookings}
+                : <TripRow key={it.id} item={it} merged={merged.has(it.id)} houseStops={houseCount(it.id)} museum={museumCount(it.id)} requests={requestCount(it.id)} open={expanded === it.id} canOpenBookings={canOpenBookings}
                     onToggle={() => setExpanded(expanded === it.id ? null : it.id)} />
             )}
           </div>
         </div>
       </div>
 
+      {vipModal && (
+        <VipTripModal trip={vipModal.trip} defaultDate={vipModal.date}
+          onClose={() => setVipModal(null)} onSaved={() => { setVipModal(null); load(); }} />
+      )}
       {modal && (
         <CalendarEventModal
           event={modal.event}
@@ -422,8 +461,8 @@ function StaffRow({ item, canEdit, onEdit }: { item: StaffItem; canEdit: boolean
   );
 }
 
-function TripRow({ item, merged, houseStops, requests, open, onToggle, canOpenBookings }: {
-  item: TripItem; merged: boolean; houseStops: number; requests: number; open: boolean; onToggle: () => void; canOpenBookings: boolean;
+function TripRow({ item, merged, houseStops, museum, requests, open, onToggle, canOpenBookings }: {
+  item: TripItem; merged: boolean; houseStops: number; museum: number; requests: number; open: boolean; onToggle: () => void; canOpenBookings: boolean;
 }) {
   const isPickup = item.type === "pickup";
   const Icon = isPickup ? Plane : Truck;
@@ -449,10 +488,11 @@ function TripRow({ item, merged, houseStops, requests, open, onToggle, canOpenBo
           <div className="text-[#A1A1AA] text-xs mt-0.5">
             {item.passengers}/{item.capacity} passengers · {vanLine(item)}
           </div>
-          {(merged || houseStops > 0 || requests > 0) && (
+          {(merged || houseStops > 0 || museum > 0 || requests > 0) && (
             <div className="flex flex-wrap gap-1.5 mt-1.5">
               {merged && <MergedTag />}
               {houseStops > 0 && <HouseTag count={houseStops} />}
+              {museum > 0 && <MuseumTag count={museum} />}
               {requests > 0 && <SpecialRequestTag count={requests} />}
             </div>
           )}
@@ -529,6 +569,11 @@ function TripRiders({ item, canOpenBookings }: { item: TripItem; canOpenBookings
                 <div className="mt-1 rounded-md border border-[#FCC300]/40 bg-[#FCC300]/10 px-2 py-1 text-xs text-[#FCC300] whitespace-pre-line">
                   <span className="font-semibold">Special Request:</span> {r.notes}
                 </div>
+              )}
+              {r.museum && (
+                <span className="mt-0.5 flex items-center gap-1 text-cyan-300 text-xs font-medium">
+                  <Landmark className="w-3 h-3 flex-shrink-0" />{r.museum === "pickup" ? "Pick up at" : "Drop off at"} {MUSEUM.name}, {MUSEUM.street}
+                </span>
               )}
               {([["House pickup", r.housePickup, r.pickupAddress], ["House drop-off", r.houseDropoff, r.dropoffAddress]] as const)
                 .filter(([, on]) => on).map(([label, , a]) => a ? (
