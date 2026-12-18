@@ -25,7 +25,8 @@ export default function MergeBar({ trip, nearby, merges, canMerge, onChanged }: 
   const isPickup = trip.route?.origin_key === "atl";
   const waitWith = (o: any) => (isPickup ? mergeWait(o, trip) : mergeWait(trip, o));
   const name = (o: any) => `${formatTime12h(o.departure_time)} ${o.route?.origin_key === "atl" ? "ATL pickup" : "drop-off (leaves Volt)"}` +
-    (o.departure_date !== trip.departure_date ? (o.departure_date > trip.departure_date ? ", next day" : ", day before") : "");
+    (o.departure_date !== trip.departure_date ? (o.departure_date > trip.departure_date ? ", next day" : ", day before") : "") +
+    (o.status === "completed" ? ", completed" : "");
 
   const call = async (method: "POST" | "DELETE", body: Record<string, unknown>, otherId?: string) => {
     setBusy(true);
@@ -75,9 +76,10 @@ export default function MergeBar({ trip, nearby, merges, canMerge, onChanged }: 
     );
   }
 
-  if (!canMerge || ["cancelled", "completed"].includes(trip.status)) return null;
+  // Trips already under way or done can still be merged the same day (owner, 2026-12-18).
+  if (!canMerge || trip.status === "cancelled") return null;
   const options = nearby
-    .filter((o) => o.id !== trip.id && o.status !== "completed" && !mergePartner(o.id, merges) && (o.seats_booked > 0 || (o.trip_vehicles ?? []).length > 0))
+    .filter((o) => o.id !== trip.id && !mergePartner(o.id, merges) && (o.seats_booked > 0 || (o.trip_vehicles ?? []).length > 0))
     .map((o) => ({ o, wait: waitWith(o) }))
     .filter((x): x is { o: any; wait: number } => x.wait !== null)
     .sort((a, b) => a.wait - b.wait);
@@ -85,7 +87,7 @@ export default function MergeBar({ trip, nearby, merges, canMerge, onChanged }: 
 
   // Lines up exactly, and nobody has put two different vans on them: suggest it.
   const vans = (t: any) => (t.trip_vehicles ?? []).map((v: any) => v.vehicle_id);
-  const fit = options.find(({ o, wait }) => wait === 0 && trip.seats_booked > 0 && o.seats_booked > 0 &&
+  const fit = trip.status === "completed" ? undefined : options.find(({ o, wait }) => wait === 0 && o.status !== "completed" && trip.seats_booked > 0 && o.seats_booked > 0 &&
     (!vans(trip).length || !vans(o).length || vans(trip).some((v: string) => vans(o).includes(v))));
   const picked = options.some((x) => x.o.id === choice) ? choice : "";
 

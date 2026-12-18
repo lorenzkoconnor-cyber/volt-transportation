@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/staff-booking";
+import { requireStaff, type StaffContext } from "@/lib/staff-booking";
 import { OFFICE } from "@/lib/driver-runs-auth";
-import { UUID_RE } from "@/lib/driver-runs-server";
+import { UUID_RE, applyRunAction, loadRuns } from "@/lib/driver-runs-server";
 import { easternToday } from "@/lib/format";
-import { mergeWait } from "@/lib/trip-merge";
+import { mergeWait, STRAIGHT_THROUGH_MINUTES } from "@/lib/trip-merge";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -13,6 +13,8 @@ import { mergeWait } from "@/lib/trip-merge";
 // Merging puts the same van and driver on both departures. If each already has
 // a different van, the first call answers 409 { needsSwitch } so staff can
 // confirm moving the pickup onto the drop-off's van.
+//
+// Allowed right up to and during the trip, or after it, as long as it's today.
 
 const fail = (error: string, status: number, extra = {}) => NextResponse.json({ error, ...extra }, { status });
 
@@ -57,7 +59,7 @@ export async function POST(request: NextRequest) {
   } else if (dv.length && pv.length) {
     if (dv.length > 1 || pv.length > 1) return fail("These trips share no van. Assign the same van to both first, then merge.", 409);
     const { count } = await ctx.sb.from("trip_run_events").select("id", { count: "exact", head: true }).eq("trip_vehicle_id", pv[0].id);
-    if (count) return fail("The pickup's van has already started, so it can't be switched.", 409);
+    if (count) return fail("The pickup's van has already started. Remove that van from the pickup, then merge.", 409);
     if (!body.switchVan) {
       return fail(`The pickup has ${pv[0].vehicle?.name ?? "another van"}. Merging moves it to the drop-off's van (${dv[0].vehicle?.name ?? "van"}) and driver.`, 409, { needsSwitch: true });
     }
@@ -78,7 +80,32 @@ export async function POST(request: NextRequest) {
       return fail("Couldn't put the same van on both trips, so they weren't merged.", 500);
     }
   }
+  try {
+    await startLatePickup(ctx, drop, pick);
+  } catch (err) {
+    console.error("[trips/merge] start pickup", err); // the merge itself is saved
+  }
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Merged after the van already left Volt: the "Left Volt" tap that would have
+ * started the pickup too has been and gone, so start it now. Its riders get
+ * their on-the-way text, the same as when the merge was made beforehand.
+ */
+async function startLatePickup(ctx: StaffContext, drop: any, pick: any) {
+  if (pick.status === "completed" || (mergeWait(drop, pick) ?? Infinity) > STRAIGHT_THROUGH_MINUTES) return;
+  const { data: tvs } = await ctx.sb.from("trip_vehicles").select("id, trip_id, vehicle_id").in("trip_id", [drop.id, pick.id]);
+  for (const d of (tvs ?? []).filter((t: any) => t.trip_id === drop.id)) {
+    const p = (tvs ?? []).find((t: any) => t.trip_id === pick.id && t.vehicle_id === d.vehicle_id);
+    if (!p) continue;
+    const runs = await loadRuns(ctx.sb, { tripVehicleIds: [d.id, p.id] });
+    const left = runs.find((r) => r.tripVehicleId === d.id)?.events.find((e) => e.kind === "left_volt");
+    const pickup = runs.find((r) => r.tripVehicleId === p.id);
+    if (!left || !pickup || pickup.events.some((e) => e.kind === "left_volt")) continue;
+    await applyRunAction(ctx.sb, pickup, { actor: "office", employeeId: ctx.employee.id, employeeName: ctx.employee.name },
+      { kind: "left_volt", at: left.at, clientId: `merge:${d.id}` });
+  }
 }
 
 export async function DELETE(request: NextRequest) {

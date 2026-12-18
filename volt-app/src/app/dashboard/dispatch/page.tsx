@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/context/AuthContext";
@@ -97,8 +97,13 @@ export default function DispatchPage() {
   const [assignVehicleId, setAssignVehicleId] = useState("");
   const [assignDriverId, setAssignDriverId] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // quiet = background refresh: no spinner, and a failed refresh keeps what's on screen.
+  const loadSeq = useRef(0);
+  const busyLoading = useRef(false); // a background refresh never cuts in on a real load
+  const load = useCallback(async (quiet = false) => {
+    if (quiet && busyLoading.current) return;
+    const seq = ++loadSeq.current;
+    if (!quiet) { busyLoading.current = true; setLoading(true); }
     const [tripsRes, routesRes, vehiclesRes, driversRes, nearRes, weeklyRes, daysRes, settingsRes, vip] = await Promise.all([
       sb.from("trips")
         .select(
@@ -122,12 +127,22 @@ export default function DispatchPage() {
       sb.from("booking_settings").select("driver_max_shift_hours").maybeSingle(),
       fetchVipTrips(date, date),
     ]);
+    const tripIds = (tripsRes.data ?? []).map((t: any) => t.id);
+    const [newMerges, tags] = await Promise.all([loadMerges(sb, tripIds), fetchTripTags(tripIds)]);
+    if (seq !== loadSeq.current) return; // a newer load (or another date) took over
+    busyLoading.current = false;
+    const failed = tripsRes.error ?? nearRes.error;
+    if (failed) {
+      if (!quiet) { setTrips([]); setNearby([]); setError(failed.message); }
+      setLoading(false);
+      return;
+    }
     setTrips(tripsRes.data ?? []);
     setVips(vip.trips);
-    if (vip.error) setError(vip.error);
+    if (vip.error && !quiet) setError(vip.error);
     setNearby(nearRes.data ?? []);
-    setMerges(await loadMerges(sb, (tripsRes.data ?? []).map((t: any) => t.id)));
-    setHouse((await fetchTripTags((tripsRes.data ?? []).map((t: any) => t.id))).house);
+    setMerges(newMerges);
+    setHouse(tags.house);
     setRoutes(routesRes.data ?? []);
     if (routesRes.data?.length && !addRouteId) setAddRouteId(routesRes.data[0].id);
     setVehicles(vehiclesRes.data ?? []);
@@ -139,7 +154,32 @@ export default function DispatchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load]); // eslint-disable-line react-hooks/set-state-in-effect
+
+  // Auto-update, like the Calendar: realtime on trips and van/driver changes,
+  // plus a poll (covers merges) and a refresh when the window comes back.
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; }, [load]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => { if (document.visibilityState === "visible") loadRef.current(true); };
+    const soon = () => { if (timer) clearTimeout(timer); timer = setTimeout(refresh, 400); };
+    const channel = sb.channel("staff-dispatch")
+      .on("postgres_changes", { event: "*", schema: "public", table: "trips" }, soon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "trip_vehicles" }, soon)
+      .subscribe();
+    const poll = setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", soon);
+    return () => {
+      if (timer) clearTimeout(timer);
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", soon);
+      sb.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const visible = showEmpty ? trips : trips.filter((t) => t.seats_booked > 0 || (t.trip_vehicles ?? []).length > 0);
   const totalPassengers = trips.reduce((s, t) => s + t.seats_booked, 0);
@@ -483,7 +523,7 @@ export default function DispatchPage() {
                   </div>
                 </div>
 
-                <MergeBar trip={dep} nearby={nearby} merges={merges} canMerge={canAssign && date >= localDateString()} onChanged={load} />
+                <MergeBar trip={dep} nearby={nearby} merges={merges} canMerge={canAssign && date >= localDateString()} onChanged={() => load(true)} />
 
                 {/* Vehicle assignments */}
                 {assignments.length > 0 ? (
