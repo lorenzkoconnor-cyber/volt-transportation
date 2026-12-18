@@ -15,7 +15,10 @@ import { Input } from "@/components/ui/input";
 import MergeBar from "@/components/admin/MergeBar";
 import { countTrips, loadMerges, mergePartner, type TripMerge } from "@/lib/trip-merge";
 import { addDays } from "@/lib/calendar";
-import LiveBoard from "@/components/admin/LiveBoard";
+import { TripRiders, TripWarnings, VanLive, boardedText, useDispatchLive } from "@/components/admin/TripLive";
+import { liveRun, messageIssues, officeStatus, tripFinished } from "@/lib/dispatch-live";
+import { easternInstant, type RunIssue, type RunRider, type RunTrip } from "@/lib/driver-run";
+import type { RunPayload } from "@/lib/driver-runs-server";
 import { VipCard, VipTripModal } from "@/components/admin/VipTrips";
 import { fetchVipTrips, type VipTrip } from "@/lib/vip";
 import { TripTime, HouseTag, MuseumTag } from "@/components/admin/TripTags";
@@ -182,6 +185,42 @@ export default function DispatchPage() {
   }, []);
 
   const visible = showEmpty ? trips : trips.filter((t) => t.seats_booked > 0 || (t.trip_vehicles ?? []).length > 0);
+
+  // ── Live details on each card: riders, warnings, where the van is ──
+  const isToday = date === localDateString();
+  const { live, now: liveNow, error: liveError, reload: reloadLive } = useDispatchLive(date, canAssign, trips);
+  const refreshLive = async () => { await Promise.all([load(true), reloadLive()]); };
+  const [openDone, setOpenDone] = useState<Set<string>>(new Set()); // finished trips clicked open
+  const toggleDone = (id: string) => setOpenDone((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+
+  const withLive = (run: RunPayload) => ({ run, l: liveRun(run, live!.settings, run.driver ? live!.shifts[run.driver.id] ?? null : null, liveNow) });
+  const liveOf = (dep: any) => {
+    const riders: RunRider[] = live?.riders[dep.id] ?? [];
+    const runs = (live?.runs ?? []).filter((r) => r.trip.id === dep.id).map(withLive);
+    const trip: RunTrip = {
+      kind: dep.route?.origin_key === "atl" ? "from_atl" : "to_atl",
+      departureAt: easternInstant(dep.departure_date, dep.departure_time.slice(0, 5)), routeMinutes: dep.route?.duration_minutes ?? 120,
+    };
+    const finished = tripFinished(dep.status, trip, runs.map((r) => r.l.d), liveNow || Date.parse(trip.departureAt));
+    const issues = new Map<string, RunIssue>();
+    if (isToday && live && dep.status !== "cancelled" && !finished) {
+      for (const { run, l } of runs) {
+        for (const i of l.issues) {
+          // Rider updates are the same on every van; van problems name the van when there are two.
+          const riderNote = /^(cant|delayed|bags|no_shows)/.test(i.key);
+          const key = riderNote ? i.key : `${i.key}:${run.tripVehicleId}`;
+          issues.set(key, { ...i, key, text: !riderNote && runs.length > 1 ? `${run.vehicle?.name ?? "Van"}: ${i.text}` : i.text });
+        }
+      }
+      for (const i of messageIssues(riders, liveNow)) issues.set(i.key, i);
+    }
+    return { riders, runs, issues: [...issues.values()], finished };
+  };
+  // Finished trips go to the bottom, shrunk to one line.
+  const ordered = [...visible.filter((t) => !liveOf(t).finished), ...visible.filter((t) => liveOf(t).finished)];
+  const otherDayRuns = isToday && live
+    ? live.runs.filter((r) => r.trip.date !== date).map(withLive).filter(({ l }) => l.d.stage !== "completed") : [];
+
   const totalPassengers = trips.reduce((s, t) => s + t.seats_booked, 0);
   // A merged pair is one trip, and it's only completed once both halves are.
   const bookedTrips = countTrips(trips.filter((t) => t.seats_booked > 0).map((t) => t.id), merges);
@@ -401,8 +440,24 @@ export default function DispatchPage() {
         </div>
       )}
 
-      {/* Live board: where each van is right now (today only, office) */}
-      {canAssign && date === localDateString() && <LiveBoard />}
+      {liveError && <p className="text-yellow-300 text-sm">{liveError}</p>}
+
+      {/* Vans out on another day's trip: last night's late pickup, or a 12 AM one leaving tonight */}
+      {!loading && otherDayRuns.map(({ run, l }) => (
+        <div key={run.tripVehicleId} className="glass rounded-2xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/8">
+            <div className="flex items-baseline gap-3 flex-wrap">
+              <TripTime trip={{ departure_date: run.trip.date, departure_time: run.trip.time, route: { origin_key: run.trip.kind === "from_atl" ? "atl" : "columbus", duration_minutes: run.trip.routeMinutes } }}
+                merged={!!run.trip.merge} className="text-white font-bold text-lg" subClassName="text-sm" />
+              <span className="text-sky-300 text-sm">{run.trip.date < date ? "Yesterday's trip, still out" : "Tomorrow's trip, leaves tonight"}</span>
+            </div>
+            <div className="text-[#A1A1AA] text-xs mt-1">{run.driver?.name ?? "No driver"} · {run.vehicle?.name ?? "No van"} · {boardedText(run.riders)}</div>
+          </div>
+          <TripWarnings issues={[...l.issues, ...messageIssues(run.riders, liveNow)]} />
+          <TripRiders riders={run.riders} replyRun={run.tripVehicleId} driverName={run.driver?.firstName ?? null} now={liveNow} onChanged={refreshLive} />
+          <div className="pt-3"><VanLive run={run} live={l} onChanged={refreshLive} /></div>
+        </div>
+      ))}
 
       {/* VIP Suburban trips */}
       {!loading && vips.length > 0 && (
@@ -434,14 +489,41 @@ export default function DispatchPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {visible.map((dep) => {
+          {ordered.map((dep, i) => {
             const statusInfo = STATUS_MAP[dep.status] ?? STATUS_MAP.scheduled;
             const assignments = dep.trip_vehicles ?? [];
             const hasNoDriver = assignments.some((a: any) => !a.driver) ||
               (dep.seats_booked > 0 && assignments.length === 0);
 
+            const { riders, runs, issues, finished } = liveOf(dep);
+            const firstFinished = finished && (i === 0 || !liveOf(ordered[i - 1]).finished);
+            const heading = firstFinished && <h2 className="text-[#A1A1AA] text-sm font-medium pt-2">Finished</h2>;
+
+            if (finished && !openDone.has(dep.id)) {
+              return (
+                <div key={dep.id} className="space-y-4">
+                  {heading}
+                  <button type="button" aria-expanded={false} onClick={() => toggleDone(dep.id)}
+                    className="w-full glass rounded-xl px-5 py-2.5 flex items-center gap-x-3 gap-y-1 flex-wrap text-left text-sm hover:bg-white/5">
+                    <CheckCircle2 className="w-4 h-4 text-green-400 shrink-0" />
+                    <TripTime trip={dep} merged className="text-white font-medium" />
+                    <span className="text-[#A1A1AA] text-xs">
+                      {[
+                        assignments.map((a: any) => `${a.driver ? `${a.driver.first_name} ${a.driver.last_name}` : "No driver"}, ${a.vehicle?.name ?? "no van"}`).join(" + "),
+                        riders.length ? boardedText(riders) : `${dep.seats_booked} booked`,
+                        ...(isToday ? runs.filter(({ l }) => l.d.stage === "heading_home").map(({ l }) => officeStatus(l.d, l.pos)) : []),
+                      ].filter(Boolean).join(" · ")}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#A1A1AA] ml-auto shrink-0" />
+                  </button>
+                </div>
+              );
+            }
+
             return (
-              <div key={dep.id} className="glass rounded-2xl overflow-hidden">
+              <div key={dep.id} className="space-y-4">
+              {heading}
+              <div className="glass rounded-2xl overflow-hidden">
                 {/* Trip header */}
                 <div className="flex items-center justify-between p-5 border-b border-white/8 flex-wrap gap-3">
                   <div className="flex items-center gap-4">
@@ -475,6 +557,8 @@ export default function DispatchPage() {
                       <div className="flex items-center gap-3 mt-1 text-[#A1A1AA] text-xs flex-wrap">
                         <span className="flex items-center gap-1"><Users className="w-3 h-3" />{dep.seats_booked}/{dep.total_capacity} seats</span>
                         <span className="flex items-center gap-1"><Truck className="w-3 h-3" />{assignments.length} vehicle{assignments.length !== 1 ? "s" : ""}</span>
+                        {riders.length > 0 && date <= localDateString() && <span>{boardedText(riders)}</span>}
+                        {finished && <button type="button" onClick={() => toggleDone(dep.id)} className="text-[#FCC300] hover:underline">Shrink</button>}
                       </div>
                     </div>
                   </div>
@@ -525,11 +609,15 @@ export default function DispatchPage() {
 
                 <MergeBar trip={dep} nearby={nearby} merges={merges} canMerge={canAssign && date >= localDateString()} onChanged={() => load(true)} />
 
+                <TripWarnings issues={issues} />
+                <TripRiders riders={riders} replyRun={assignments[0]?.id ?? null} driverName={assignments[0]?.driver?.first_name ?? null} now={liveNow} onChanged={refreshLive} />
+
                 {/* Vehicle assignments */}
                 {assignments.length > 0 ? (
                   <div className="divide-y divide-white/5">
                     {assignments.map((a: any, vIdx: number) => (
-                      <div key={a.id} className="flex items-center justify-between px-5 py-3 flex-wrap gap-2">
+                      <div key={a.id}>
+                      <div className="flex items-center justify-between px-5 py-3 flex-wrap gap-2">
                         <div className="flex items-center gap-3">
                           <span className="text-[#A1A1AA] text-xs w-16">Vehicle {vIdx + 1}</span>
                           <span className="text-white text-sm font-medium">{a.vehicle?.name ?? "—"}</span>
@@ -564,6 +652,10 @@ export default function DispatchPage() {
                           </button>}
                         </div>
                       </div>
+                      {isToday && runs.filter(({ run }) => run.tripVehicleId === a.id).map(({ run, l }) => (
+                        <VanLive key={run.tripVehicleId} run={run} live={l} onChanged={refreshLive} />
+                      ))}
+                      </div>
                     ))}
                     {canAssign && <div className="px-5 py-2.5">
                       <button
@@ -586,6 +678,7 @@ export default function DispatchPage() {
                     </Button>}
                   </div>
                 )}
+              </div>
               </div>
             );
           })}

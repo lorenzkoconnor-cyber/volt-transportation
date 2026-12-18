@@ -20,7 +20,7 @@ export function DriverTripsCard({ settings, onSaved }: { settings: any; onSaved:
       rows={[
         { column: "atl_wait_minutes", title: "Driver can mark a no-show after", suffix: "minutes at the stop" },
         { column: "atl_wait_max_minutes", title: "Office is alerted after", suffix: "minutes at the stop · riders are told the van waits this long" },
-        { column: "driver_max_shift_hours", title: "Driver shift limit", suffix: "hours · drivers and the live board get a warning",
+        { column: "driver_max_shift_hours", title: "Driver shift limit", suffix: "hours · drivers and Dispatch get a warning",
           help: "Check Georgia's rules for commercial passenger drivers and set this to match." },
         ...SPOTS.map((s) => ({ column: s.column, title: `Pickup spot: ${s.label}`, help: "Where commercial shuttles load at this terminal, in words a rider can follow." })),
       ]}>

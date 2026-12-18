@@ -534,7 +534,7 @@ export async function scanRunAlerts(sb: Db): Promise<number> {
       await raiseStaffAlert(sb, "driver_run", {
         key: `${issue.key}:${run.tripVehicleId}`,
         subject: `${to12h(run.trip.time)} ${run.trip.kind === "from_atl" ? "ATL → Columbus" : "Columbus → ATL"}: ${issue.text}`,
-        text: `${run.driver?.name ?? "No driver"} · ${run.vehicle?.name ?? "no van"}\n${issue.text}.\nCheck the live board on Dispatch.`,
+        text: `${run.driver?.name ?? "No driver"} · ${run.vehicle?.name ?? "no van"}\n${issue.text}.\nCheck this trip on Dispatch.`,
         link: "/dashboard/dispatch",
       });
       n++;

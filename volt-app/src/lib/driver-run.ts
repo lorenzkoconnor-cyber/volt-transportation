@@ -4,7 +4,7 @@
 // screen works out the rest from them with deriveRun():
 //   • My Trips (driver)       — what's next, which stop, who to board
 //   • /track/<token> (rider)  — where the van probably is and when it gets to them
-//   • Dispatch (office)       — live board + problems to look at
+//   • Dispatch (office)       — trip cards + problems to look at
 //   • Practice mode           — the same rules on a pretend trip, nothing sent
 //
 // Between taps nothing is known for sure, so positions are ESTIMATES from the

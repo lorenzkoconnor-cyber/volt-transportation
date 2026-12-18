@@ -203,7 +203,7 @@ export async function saveTrackUpdate(token: string, input: TrackUpdateInput): P
   return { ok: true };
 }
 
-/** Rider's note from the tracking page (the office answers). Shows under the rider on My Trips and the live board. */
+/** Rider's note from the tracking page (the office answers). Shows under the rider on My Trips and on Dispatch. */
 export async function saveTrackMessage(token: string, body: unknown): Promise<{ ok: true } | { ok: false; error: string; status?: number }> {
   const text = typeof body === "string" ? body.replace(/\s+/g, " ").trim() : "";
   if (!text) return { ok: false, error: "Type a message first.", status: 400 };
@@ -229,7 +229,7 @@ export async function saveTrackMessage(token: string, body: unknown): Promise<{ 
   await raiseStaffAlert(sb, "driver_run", {
     key: `rider_msg:${leg.tripId}:${r.id}:${Math.floor(Date.now() / 600_000)}`,
     subject: `${name} (${r.confirmation_number}) sent a message`,
-    text: `${name}, booking ${r.confirmation_number}, wrote: "${text}"\nReply from the live board on Dispatch. The driver can see the message but can't answer it.`,
+    text: `${name}, booking ${r.confirmation_number}, wrote: "${text}"\nReply on their trip on Dispatch. The driver can see the message but can't answer it.`,
     link: "/dashboard/dispatch",
   });
   return { ok: true };
