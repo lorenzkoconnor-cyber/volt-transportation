@@ -222,7 +222,7 @@ export async function loadRiders(sb: Db, tripIds: string[]): Promise<Map<string,
     sb.from("reservation_passengers")
       .select(
         "id, name, is_primary, is_boarded, is_no_show, return_is_boarded, return_is_no_show, " +
-        "reservation:reservations!inner(id, trip_id, return_trip_id, is_round_trip, special_notes, status, deleted_at, " +
+        "reservation:reservations!inner(id, trip_id, return_trip_id, is_round_trip, adults, children, special_notes, status, deleted_at, " +
         "pickup_address, dropoff_address, columbus_stop, is_ride_along, sms_consent, customer:customers(phone), " +
         `trip:trips!reservations_trip_id_fkey(departure_date, departure_time, route:routes(origin_key, duration_minutes)), ` +
         `return_trip:trips!reservations_return_trip_id_fkey(departure_date, departure_time, route:routes(duration_minutes)))`
@@ -258,7 +258,8 @@ export async function loadRiders(sb: Db, tripIds: string[]): Promise<Map<string,
       riders.push({
         reservationId: resId,
         name: lead.name,
-        partySize: pax.length,
+        // People booked, not names typed in: staff often enter only the lead name.
+        partySize: Math.max(pax.length, (r.adults ?? 0) + (r.children ?? 0)),
         terminal: u?.terminal || booked,
         bookedTerminal: booked,
         flight: f ? `${f.airline} ${f.flight_number} · ${f.direction === "departing" ? "departs" : "lands"} ${to12h(String(f.flight_time).slice(0, 5))}` : null,
