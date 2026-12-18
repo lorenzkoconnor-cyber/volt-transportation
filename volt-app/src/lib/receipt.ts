@@ -2,6 +2,7 @@
 // Everything a printed / texted receipt shows, read with the service role by
 // the reservation's unguessable receipt_token.
 
+import { isGuestName } from "@/lib/guest-name";
 import { createAdminDb } from "@/lib/checkout";
 import { snapshotPricing } from "@/lib/settings";
 import { holidayFareLines, holidayLegCount, tripFareDate } from "@/lib/holiday";
@@ -137,7 +138,8 @@ export async function loadReceipt(token: string): Promise<ReceiptData | null> {
 
   const passengers = [...(r.reservation_passengers ?? [])]
     .sort((a: any, b: any) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || (a.created_at ?? "").localeCompare(b.created_at ?? ""))
-    .map((p: any) => p.name);
+    .map((p: any) => p.name)
+    .filter((n: string) => !isGuestName(n));
 
   const email = r.customer?.email ?? "";
   return {

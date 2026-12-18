@@ -37,6 +37,7 @@ interface Passenger {
   dropoffAddress: string;
   museum: "pickup" | "dropoff" | null;   // gets on / off at the Infantry Museum
   rideAlong: boolean;
+  unsaved: boolean;       // booked without a name, no row in the database yet
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -102,6 +103,7 @@ function ManifestContent() {
         dropoffAddress: p.isPrimary ? b.dropoffAddress : "",
         museum: b.museum,
         rideAlong: b.rideAlong,
+        unsaved: p.unsaved,
       })))
     );
     setLoading(false);
@@ -109,6 +111,17 @@ function ManifestContent() {
   }, [tripId]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Guests booked without a name get their rows before anyone on their booking is checked in.
+  const saveGuests = async (people: Passenger[]): Promise<boolean> => {
+    const ids = [...new Set(people.map((p) => p.reservationId))].filter((id) => passengers.some((x) => x.unsaved && x.reservationId === id));
+    if (!ids.length) return true;
+    const ok = await fetch(`/api/trips/${tripId}/riders`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationIds: ids }),
+    }).then((r) => r.ok).catch(() => false);
+    if (ok) setPassengers((prev) => prev.map((x) => (ids.includes(x.reservationId) ? { ...x, unsaved: false } : x)));
+    return ok;
+  };
 
   const toggleStatus = async (id: string, status: PassengerStatus) => {
     const p = passengers.find((x) => x.id === id);
@@ -121,6 +134,11 @@ function ManifestContent() {
     setPassengers((prev) =>
       prev.map((x) => (x.id === id ? { ...x, isBoarded: boarded, isNoShow: noShow } : x))
     );
+    if (!(await saveGuests([p]))) {
+      setError("Couldn't save boarding status — check your connection.");
+      await load();
+      return;
+    }
     const { error: err } = await sb
       .from("reservation_passengers")
       .update(legStatus(p.isReturnLeg, boarded, noShow))
@@ -135,6 +153,11 @@ function ManifestContent() {
     setBusy(true);
     setError("");
     const waiting = passengers.filter((p) => !p.isNoShow);
+    if (!(await saveGuests(waiting))) {
+      setError("Couldn't save boarding status — check your connection.");
+      setBusy(false);
+      return;
+    }
     const [outRes, retRes] = await Promise.all(
       [false, true].map((returnLeg) => {
         const ids = waiting.filter((p) => p.isReturnLeg === returnLeg).map((p) => p.id);

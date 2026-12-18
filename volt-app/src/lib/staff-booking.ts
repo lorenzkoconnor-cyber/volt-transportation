@@ -16,6 +16,7 @@
 //     a refund, which staff issue separately with refundDifference().
 //   • Every change is recorded in reservation_changes with who made it.
 
+import { isGuestName } from "@/lib/guest-name";
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { getStripeServer } from "@/lib/stripe/server";
@@ -722,7 +723,7 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
   if ((resv.customer?.phone ?? "").replace(/\D/g, "") !== customer.phone.replace(/\D/g, "")) s.push(`Phone: ${customer.phone}`);
   const oldEmail = (resv.customer?.email ?? "").endsWith("@walkin.volt") ? "" : resv.customer?.email ?? "";
   if (customer.email && customer.email !== oldEmail.toLowerCase()) s.push(`Email: ${customer.email}`);
-  const oldNames = (resv.reservation_passengers ?? []).filter((p: any) => !p.is_primary).map((p: any) => p.name).sort().join("|");
+  const oldNames = (resv.reservation_passengers ?? []).filter((p: any) => !p.is_primary && !isGuestName(p.name)).map((p: any) => p.name).sort().join("|");
   if (oldNames !== [...payload.additionalPassengers].sort().join("|")) s.push("Passenger names updated");
   const newFlights = buildFlightRows("x", payload);
   const fk = (rows: any[]) => rows.map(flightKey).sort().join("~");

@@ -6,6 +6,7 @@
 import { hideContactDetails } from "@/lib/driver-privacy";
 import { driverForEmployee } from "@/lib/driver-runs-server";
 import { stopsForTrip } from "@/lib/house-stops";
+import { missingGuests } from "@/lib/party";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
@@ -26,7 +27,7 @@ export interface TripRiderBooking {
   dropoffAddress: string;
   museum: "pickup" | "dropoff" | null;   // gets on / off at the Infantry Museum on this trip
   flight: { direction: string; airline: string; flightNumber: string; terminal: string; time: string } | null;
-  passengers: { id: string; name: string; isPrimary: boolean; isBoarded: boolean; isNoShow: boolean }[];
+  passengers: { id: string; name: string; isPrimary: boolean; isBoarded: boolean; isNoShow: boolean; unsaved: boolean }[]; // unsaved = guest with no row yet
 }
 
 export async function loadTripRiders(
@@ -75,13 +76,27 @@ export async function loadTripRiders(
         direction: f.direction, airline: f.airline, flightNumber: f.flight_number, terminal: f.terminal,
         time: String(f.flight_time).slice(0, 5),
       } : null,
-      passengers: (r.reservation_passengers ?? []).map((p: any) => ({
-        id: p.id, name: p.name, isPrimary: p.is_primary,
+      passengers: [...(r.reservation_passengers ?? []), ...missingGuests(r).map((g) => ({ ...g, unsaved: true }))].map((p: any) => ({
+        id: p.id, name: p.name, isPrimary: p.is_primary, unsaved: !!p.unsaved,
         isBoarded: isReturnLeg ? p.return_is_boarded : p.is_boarded,
         isNoShow: isReturnLeg ? p.return_is_no_show : p.is_no_show,
       })),
     };
   });
+}
+
+/** Save a row for each unnamed guest on these bookings, so they can be checked in one by one. */
+export async function saveGuests(sb: Db, tripId: string, reservationIds: string[]): Promise<void> {
+  const { data, error } = await sb.from("reservations")
+    .select("id, adults, children, reservation_passengers(name, is_primary, is_boarded, is_no_show, return_is_boarded, return_is_no_show)")
+    .in("id", reservationIds)
+    .or(`trip_id.eq.${tripId},return_trip_id.eq.${tripId}`)
+    .neq("status", "cancelled").is("deleted_at", null);
+  if (error) throw error;
+  const rows = (data ?? []).flatMap(missingGuests);
+  if (!rows.length) return;
+  const { error: insErr } = await sb.from("reservation_passengers").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+  if (insErr) throw insErr;
 }
 
 /** Is this signed-in driver assigned to one of the trip's vans? */

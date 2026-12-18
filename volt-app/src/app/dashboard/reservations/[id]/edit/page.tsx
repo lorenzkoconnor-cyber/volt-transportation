@@ -1,5 +1,6 @@
 "use client";
 
+import { isGuestName } from "@/lib/guest-name";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -97,7 +98,7 @@ function toInitial(r: any): { initial: StaffFormInitial; held: Record<string, nu
         phone: r.customer?.phone ?? "",
         email: email.endsWith("@walkin.volt") || email.endsWith("@guest.volt") ? "" : email,
       },
-      additional: passengers.filter((p: any) => !p.is_primary).map((p: any) => p.name),
+      additional: passengers.filter((p: any) => !p.is_primary && !isGuestName(p.name)).map((p: any) => p.name),
       notes: withoutBoosterNote(r.special_notes),
       discount,
       door: {
