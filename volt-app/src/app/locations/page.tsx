@@ -9,11 +9,12 @@ import { GOOGLE_MAPS_URL, departureWindow } from "@/lib/site-copy";
 import { Button } from "@/components/ui/button";
 import { MapPin, ArrowRight, Clock, Car, Plane, Navigation, Landmark } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
+import { ATL_PICKUP, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 export const metadata: Metadata = {
   title: "Locations | Columbus GA & ATL Airport Pickup Points",
   description:
-    "Volt Transportation pickup and drop-off locations in Columbus, GA and Hartsfield-Jackson Atlanta International Airport (ATL). Maps, parking info, and terminal instructions.",
+    "Volt Transportation pickup and drop-off locations in Columbus, GA and Hartsfield-Jackson Atlanta International Airport (ATL). Maps, parking info, terminal drop-off and Renaissance Hotel pickup directions.",
   alternates: { canonical: "https://volt-transportation.com/locations" },
 };
 
@@ -208,23 +209,28 @@ export default async function LocationsPage() {
                     <div className="flex items-start gap-3">
                       <Plane className="w-4 h-4 text-[#A1A1AA] flex-shrink-0 mt-0.5" />
                       <div>
-                        <div className="text-white font-medium text-sm">Drop-Off & Pickup</div>
-                        <div className="text-[#A1A1AA] text-sm mt-0.5">Same spot for drop-off and pickup: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (arrivals/departures). Terminal confirmed at booking based on your airline.</div>
+                        <div className="text-white font-medium text-sm">Drop-Off</div>
+                        <div className="text-[#A1A1AA] text-sm mt-0.5">At your terminal: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (departures). Terminal confirmed at booking based on your airline.</div>
                       </div>
                     </div>
                     <div className="flex items-start gap-3">
                       <Clock className="w-4 h-4 text-[#A1A1AA] flex-shrink-0 mt-0.5" />
                       <div>
-                        <div className="text-white font-medium text-sm">Return Pickups</div>
-                        <div className="text-[#A1A1AA] text-sm mt-0.5">Meet your driver at the same terminal doors where we drop off — your driver texts you when the van arrives</div>
+                        <div className="text-white font-medium text-sm">Pickups: {ATL_PICKUP.name}</div>
+                        <MapsLink address={`${ATL_PICKUP.fullName}, ${ATL_PICKUP.address}`} className="block text-[#A1A1AA] hover:text-white text-sm mt-0.5 transition-colors">
+                          {ATL_PICKUP.fullName}<br />{ATL_PICKUP.address}
+                        </MapsLink>
+                        <div className="text-[#A1A1AA] text-sm mt-1">{ATL_PICKUP.near[0].toUpperCase() + ATL_PICKUP.near.slice(1)}, about 2 minutes from the airport on the free ATL SkyTrain. Wait in the hotel lobby until your pickup time.</div>
                       </div>
                     </div>
                   </div>
 
                   <div className="glass rounded-xl p-4 border border-[#FCC300]/20">
-                    <p className="text-[#FCC300] text-sm font-medium">
-                      ✈️ Volt picks up at the same spot we drop off: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (arrivals/departures).
-                    </p>
+                    <p className="text-[#FCC300] text-sm font-medium mb-2">✈️ Getting from the airport to the {ATL_PICKUP.name}</p>
+                    <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
+                      {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
+                    </ol>
+                    <p className="text-[#D4D4D8] text-sm mt-2">Once you arrive, head inside and relax in the hotel lobby until your scheduled pickup time.</p>
                   </div>
                 </div>
 

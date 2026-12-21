@@ -139,7 +139,8 @@ export async function loadTrack(token: string): Promise<TrackPayload | null> {
     stopOrder: d.stops.map((s) => terminalShort(s.terminal)),
     wait: { minutes: settings.waitMinutes, max: settings.waitMaxMinutes },
     me: { boarded: !!me?.boarded, noShow: !!me?.noShow, update: me?.update ?? null },
-    terminals: [...TERMINALS],
+    // ATL pickups are all at the Renaissance Hotel — nothing to switch to.
+    terminals: trip.kind === "from_atl" ? [] : [...TERMINALS],
     messages: (me?.messages ?? []).map((m) => ({ id: m.id, from: m.from === "rider" ? "me" as const : m.from, body: m.body, at: m.at })),
     canMessage: !!me && !me.boarded && !me.noShow && d.stage !== "completed",
   };

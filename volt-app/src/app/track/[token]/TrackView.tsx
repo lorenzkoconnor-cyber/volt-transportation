@@ -5,6 +5,7 @@ import { Phone, MapPin, Check, Clock, Plane, Luggage, ArrowLeftRight, XCircle, L
 import VanProgressBar from "@/components/driver/VanProgressBar";
 import { MESSAGE_MAX, RIDER_STARTERS, terminalShort, to12h } from "@/lib/driver-run";
 import type { TrackPayload } from "@/lib/track-server";
+import { ATL_PICKUP, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 const card = "rounded-2xl bg-white/[0.04] border border-white/10";
 const optBtn = "w-full rounded-xl border border-white/15 text-white text-sm font-medium py-3.5 px-4 text-left flex items-center gap-3 active:bg-white/10 disabled:opacity-40";
@@ -111,6 +112,18 @@ export default function TrackView({ token, initial }: { token: string; initial: 
             </div>
           )}
           {!page.me.boarded && (
+            <div className="rounded-xl bg-white/[0.03] p-3 space-y-2">
+              <p className="text-white text-sm font-semibold">Getting from the airport to the {ATL_PICKUP.name}</p>
+              <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
+                {ATL_PICKUP_STEPS.map((s) => <li key={s}>{s}</li>)}
+              </ol>
+              <p className="text-[#D4D4D8] text-sm">Once you arrive, head inside and relax in the hotel lobby until your pickup time.</p>
+              <a href={ATL_PICKUP.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-[#FCC300] text-sm inline-flex items-center gap-1">
+                <MapPin className="w-4 h-4" /> Open in Maps
+              </a>
+            </div>
+          )}
+          {!page.me.boarded && (
             <p className="text-[#71717A] text-xs">
               Your driver waits up to {page.wait.max} minutes after arriving at your stop. After that, the office will help you rebook.
             </p>
@@ -139,15 +152,15 @@ export default function TrackView({ token, initial }: { token: string; initial: 
           {u?.status && (
             <div className="flex items-center justify-between rounded-xl bg-[#FCC300]/10 px-3 py-2 text-[#FCC300] text-sm">
               <span>
-                Sent: {u.status === "outside" ? "I'm outside" : u.status === "baggage" ? `At baggage, ~${u.delayMinutes} min`
+                Sent: {u.status === "outside" ? "I'm in the hotel lobby" : u.status === "baggage" ? `At baggage, ~${u.delayMinutes} min`
                   : u.status === "delayed" ? `Flight delayed, lands ${u.newLandingTime ? to12h(u.newLandingTime) : ""}` : "Can't make this ride"}
               </span>
               <button className="underline" disabled={busy} onClick={() => send({ status: "clear" }, "Cleared.")}>Clear</button>
             </div>
           )}
 
-          <button className={optBtn} disabled={busy} onClick={() => send({ status: "outside" }, "Your driver can see you're outside.")}>
-            <Check className="w-5 h-5 text-green-400" /> I&apos;m outside now
+          <button className={optBtn} disabled={busy} onClick={() => send({ status: "outside" }, pickup ? "Your driver knows you're in the lobby." : "Your driver can see you're outside.")}>
+            <Check className="w-5 h-5 text-green-400" /> {pickup ? "I'm in the hotel lobby" : "I'm outside now"}
           </button>
 
           <button className={optBtn} disabled={busy} onClick={() => setOpen(open === "baggage" ? null : "baggage")}>
@@ -174,10 +187,12 @@ export default function TrackView({ token, initial }: { token: string; initial: 
             </div>
           )}
 
+          {page.terminals.length > 0 && (
           <button className={optBtn} disabled={busy} onClick={() => setOpen(open === "terminal" ? null : "terminal")}>
             <ArrowLeftRight className="w-5 h-5 text-[#FCC300]" /> I&apos;m at a different terminal
           </button>
-          {open === "terminal" && (
+          )}
+          {open === "terminal" && page.terminals.length > 0 && (
             <div className="grid gap-2">
               {page.terminals.filter((t) => t !== stop?.terminal).map((t) => (
                 <button key={t} className="rounded-xl bg-white/5 py-3 text-white text-sm" disabled={busy}
@@ -255,7 +270,7 @@ function MessageCard({ page, driverName, onSend }: {
           ))}
         </div>
       ) : (
-        <p className="text-[#A1A1AA] text-sm">Help your driver find you: your door number, carousel, or what you&apos;re wearing.</p>
+        <p className="text-[#A1A1AA] text-sm">{page.leg.kind === "from_atl" ? "Help your driver find you: let them know when you reach the hotel lobby, or what you're wearing." : "Help your driver find you: your door number, carousel, or what you're wearing."}</p>
       )}
       {page.canMessage && (
         <>

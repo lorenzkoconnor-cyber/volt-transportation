@@ -49,7 +49,7 @@ const stepsFor = (s: AppSettings) => [
     number: "06",
     icon: Plane,
     title: "Arrive at Your Destination",
-    desc: "Volt drops you off at the correct ATL terminal. Your driver handles your luggage. You head straight to check-in.",
+    desc: "Volt drops you off at the correct ATL terminal. Your driver handles your luggage. You head straight to check-in. Coming home? After landing, take the free SkyTrain one stop to the Renaissance Hotel and relax in the lobby until your pickup — we text you the directions.",
   },
 ];
 

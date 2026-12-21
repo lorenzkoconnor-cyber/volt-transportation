@@ -11,6 +11,7 @@ import { MUSEUM_LEAD_MINUTES, riderLeg } from "@/lib/columbus-stop";
 import { loadAppSettings } from "@/lib/settings-server";
 import { queueReviewRequests } from "@/lib/reviews-server";
 import { scanRunAlerts } from "@/lib/driver-runs-server";
+import { queueAtlPickupDirections } from "@/lib/atl-pickup-server";
 
 // POST /api/cron/reminders — the background worker. Called every 10 minutes by
 // Supabase pg_cron (migration 019) with "Authorization: Bearer <CRON_SECRET>".
@@ -27,7 +28,9 @@ import { scanRunAlerts } from "@/lib/driver-runs-server";
 //      completed leg — email, plus a text with consent (src/lib/reviews-server.ts;
 //      once per booking per channel). Departure statuses (boarding / departed /
 //      completed) advance every minute in the database (migration 038).
-//   6. Records a heartbeat (system_status 'worker') for Settings → Message Health.
+//   6. Texts/emails the Renaissance Hotel directions to every upcoming ATL
+//      pickup, once per leg (src/lib/atl-pickup-server.ts).
+//   7. Records a heartbeat (system_status 'worker') for Settings → Message Health.
 
 function authorized(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET ?? "";
@@ -65,7 +68,13 @@ export async function POST(request: NextRequest) {
     return "error";
   });
 
-  const result = { reminders, staffReminders, queue, alerts, blackouts, reviews, driverRuns };
+  // Renaissance Hotel directions for every upcoming ATL pickup (once per leg).
+  const atlDirections = await queueAtlPickupDirections(sb).catch((err) => {
+    console.error("[cron] atl directions", err);
+    return "error";
+  });
+
+  const result = { reminders, staffReminders, queue, alerts, blackouts, reviews, driverRuns, atlDirections };
   await sb.from("system_status").upsert({ key: "worker", value: result, updated_at: new Date().toISOString() });
   return NextResponse.json(result);
 }
@@ -108,7 +117,8 @@ async function queueReminders(sb: any): Promise<Record<string, number | string>>
       confirmationNumber: r.confirmation_number,
       date: at.date,
       time: at.time,
-      from: at.from,
+      // ATL pickups are at the Renaissance Hotel (2026-12-21).
+      from: /hartsfield|\batl\b/i.test(String(r.origin_label)) ? "the Renaissance Hotel by ATL" : at.from,
       minutesSooner: at.museum === "pickup" ? MUSEUM_LEAD_MINUTES : 0,
       hoursBefore: first ? reminders.firstHours : reminders.secondHours,
     });

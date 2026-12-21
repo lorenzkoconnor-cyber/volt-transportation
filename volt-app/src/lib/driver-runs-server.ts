@@ -11,6 +11,7 @@ import { stopsForTrip } from "@/lib/house-stops";
 import { MUSEUM, clockText, museumDropoffFromAtl, museumPickupAt } from "@/lib/columbus-stop";
 import { loadMerges, mergeWait, STRAIGHT_THROUGH_MINUTES } from "@/lib/trip-merge";
 import { appUrl } from "@/lib/reservation-messages";
+import { ATL_PICKUP_SPOT_TEXT, ATL_PICKUP_STOP } from "@/lib/atl-pickup";
 import {
   DEFAULT_RUN_SETTINGS, TERMINALS, UNKNOWN_TERMINAL, deriveRun, easternInstant, etaForStop, runSchedule,
   terminalShort, to12h, waitsAtAtl, windowLabel, clockLabel, MESSAGE_MAX,
@@ -29,7 +30,8 @@ export interface OpsSettings extends RunSettings {
   businessPhone: string;
 }
 
-// Same curb for pickup and drop-off (owner, 2026-11-29). Editable in Settings.
+// Terminal curb spots (owner, 2026-11-29). Since 2026-12-21 ATL pickups are all at
+// the Renaissance Hotel (ATL_PICKUP_STOP), so these only matter if that changes back.
 const DEFAULT_SPOTS: Record<string, string> = {
   "Domestic – South": "Domestic Terminal South, outside doors S1–S6 — the same spot where we drop off.",
   "Domestic – North": "Domestic Terminal North, outside doors N1–N6 — the same spot where we drop off.",
@@ -51,6 +53,8 @@ export async function loadOpsSettings(sb: Db): Promise<OpsSettings> {
     spots[t] = { text: row?.[col] ?? DEFAULT_SPOTS[t], photo: row?.[`${col}_photo`] ?? null };
   }
   spots[UNKNOWN_TERMINAL] = { text: "Volt will text you the exact spot.", photo: null };
+  // Every ATL pickup is at the Renaissance Hotel (owner, 2026-12-21).
+  spots[ATL_PICKUP_STOP] = { text: ATL_PICKUP_SPOT_TEXT, photo: null };
   return {
     waitMinutes: row?.atl_wait_minutes ?? DEFAULT_RUN_SETTINGS.waitMinutes,
     waitMaxMinutes: row?.atl_wait_max_minutes ?? DEFAULT_RUN_SETTINGS.waitMaxMinutes,
@@ -254,13 +258,16 @@ export async function loadRiders(sb: Db, tripIds: string[]): Promise<Map<string,
       const u = (updRes.data ?? []).find((x: any) => x.reservation_id === resId && x.trip_id === tripId);
       const boardedOf = (p: any) => (isReturn ? p.return_is_boarded : p.is_boarded);
       const noShowOf = (p: any) => (isReturn ? p.return_is_no_show : p.is_no_show);
-      const booked = f?.terminal || UNKNOWN_TERMINAL;
+      // ATL → Columbus riders all wait at the Renaissance Hotel, whatever terminal they land at.
+      const outboundFromAtl = r.trip?.route?.origin_key === "atl";
+      const fromAtl = isReturn ? !outboundFromAtl : outboundFromAtl;
+      const booked = fromAtl ? ATL_PICKUP_STOP : f?.terminal || UNKNOWN_TERMINAL;
       riders.push({
         reservationId: resId,
         name: lead.name,
         // People booked, not names typed in: staff often enter only the lead name.
         partySize: Math.max(pax.length, (r.adults ?? 0) + (r.children ?? 0)),
-        terminal: u?.terminal || booked,
+        terminal: fromAtl ? ATL_PICKUP_STOP : u?.terminal || booked,
         bookedTerminal: booked,
         flight: f ? `${f.airline} ${f.flight_number} · ${f.direction === "departing" ? "departs" : "lands"} ${to12h(String(f.flight_time).slice(0, 5))}` : null,
         boarded: pax.every((p) => boardedOf(p) || noShowOf(p)) && pax.some(boardedOf),
@@ -316,7 +323,7 @@ export async function applyRunAction(sb: Db, run: RunPayload, ctx: ActionContext
   if (!ACTIONS.includes(kind)) return { ok: false, error: "Unknown action.", status: 400 };
   const terminal = input.terminal ?? null;
   if (NEEDS_TERMINAL.includes(kind)) {
-    if (!terminal || ![...TERMINALS, UNKNOWN_TERMINAL].includes(terminal as any)) return { ok: false, error: "Pick a terminal.", status: 400 };
+    if (!terminal || ![...TERMINALS, UNKNOWN_TERMINAL, ATL_PICKUP_STOP].includes(terminal as any)) return { ok: false, error: "Pick a terminal.", status: 400 };
   }
   const rider = input.reservationId ? run.riders.find((r) => r.reservationId === input.reservationId) : null;
   if (NEEDS_RIDER.includes(kind) && !rider) return { ok: false, error: "That rider isn't on this trip.", status: 400 };
@@ -451,7 +458,7 @@ async function notifyRiders(sb: Db, run: RunPayload, what: "on_the_way" | "arriv
       const spot = derived.spotNotes[terminal!] ?? settings.spots[terminal!]?.text ?? "";
       subject = `Your Volt driver is at ${terminalShort(terminal!)}`;
       sms = `Volt Transportation: ${driverFirst} has arrived at ${terminalShort(terminal!)}. Pickup spot: ${spot} Look for ${van}. ` +
-        `Running late or at another terminal? ${url}`;
+        `Running late? ${url}`;
     } else {
       const eta = etaForStop(derived, rider.terminal, run.trip.routeMinutes, Date.now());
       if (!eta) continue;

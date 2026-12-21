@@ -7,6 +7,7 @@ import {
 } from "@/lib/checkout";
 import { CODE_ERRORS } from "@/lib/discount-codes";
 import { easternInstant } from "@/lib/staff-pricing";
+import { canJoinScheduledVan } from "@/lib/booking";
 import { loadAppSettings } from "@/lib/settings-server";
 import { tripFareDate } from "@/lib/holiday";
 import { onlineCutoffFor, onlineNoticeRule, snapshotFrom } from "@/lib/settings";
@@ -55,8 +56,14 @@ export async function POST(request: NextRequest) {
       }
       // Online booking closes before departure (Eastern time) — staff book these.
       // Always-bookable Columbus → ATL times close later (settings.alwaysOpen).
+      // Inside the cutoff a departure that's already scheduled (someone booked,
+      // seats left) stays open online until shortly before it leaves.
       const cutoffMs = onlineCutoffFor(settings, t.route?.origin_key, t.departure_time) * 60_000;
-      if (easternInstant(t.departure_date, t.departure_time.slice(0, 5)) - Date.now() < cutoffMs) {
+      const departsInMs = easternInstant(t.departure_date, t.departure_time.slice(0, 5)) - Date.now();
+      const joinable = canJoinScheduledVan({
+        seatsBooked: t.seats_booked, seatsLeft: t.total_capacity - t.seats_booked, departsInMs, status: t.status,
+      });
+      if (departsInMs < cutoffMs && !joinable) {
         return NextResponse.json(
           { error: `${onlineNoticeRule(settings)}. To book this departure, call Volt at ${settings.business.phone} and speak with a manager.` },
           { status: 409 },

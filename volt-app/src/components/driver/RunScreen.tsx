@@ -260,7 +260,7 @@ function UpdateTag({ r, bare = false }: { r: RunRider; bare?: boolean }) {
   if (!u?.status && !(u?.terminal && u.terminal !== r.bookedTerminal)) return null;
   const moved = u?.terminal && u.terminal !== r.bookedTerminal ? ` · moved to ${terminalShort(u.terminal)}` : "";
   const map: Record<string, [string, string]> = {
-    outside: ["text-green-400", "outside now"],
+    outside: ["text-green-400", "in the hotel lobby"],
     baggage: ["text-yellow-400", `at baggage, ~${u?.delayMinutes ?? 10} min`],
     delayed: ["text-yellow-400", `flight delayed${u?.newLandingTime ? `, lands ${to12h(u.newLandingTime)}` : ""}`],
     cant_make_it: ["text-red-400", "can't make it"],

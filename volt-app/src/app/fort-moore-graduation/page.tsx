@@ -23,7 +23,7 @@ const BOOK_HREF = "/book?from=atl&to=columbus&roundTrip=true";
 export async function generateMetadata(): Promise<Metadata> {
   const { pricing } = await getAppSettings();
   const description =
-    `Flying into Atlanta for a Fort Moore graduation? Volt's shuttle meets you at Hartsfield-Jackson (ATL) and ` +
+    `Flying into Atlanta for a Fort Moore graduation? Volt's shuttle picks you up near Hartsfield-Jackson (ATL) and ` +
     `brings you to Columbus, GA — ${dollars(pricing.adult)} per adult, max 8 passengers per van, departures every day. ` +
     `Round trips back to ATL after the ceremony.`;
   return {
@@ -53,7 +53,7 @@ const faqFor = (s: AppSettings) => {
   return [
     {
       question: "How do I get from the Atlanta airport to Fort Moore for graduation?",
-      answer: `Ride Volt from Hartsfield-Jackson (ATL) to our lobby in Columbus, GA. Vans leave ATL ${departureHours(fromAtl)} every day, and the ride takes about ${hours} hours. Your driver picks you up outside your terminal doors (Domestic North N1–N6, Domestic South S1–S6, or International).`,
+      answer: `Ride Volt from Hartsfield-Jackson (ATL) to our lobby in Columbus, GA. Vans leave ATL ${departureHours(fromAtl)} every day, and the ride takes about ${hours} hours. Pickup is at the Renaissance Hotel by the Georgia International Convention Center, one free SkyTrain stop (about 2 minutes) from the airport. Wait in the hotel lobby until your pickup time.`,
     },
     {
       question: "Where does the shuttle drop us off in Columbus?",
@@ -115,7 +115,7 @@ export default async function FortMooreGraduationPage() {
   };
 
   const steps = [
-    { icon: Plane, title: "1. Land at ATL", desc: "Your driver picks you up outside your terminal doors at Hartsfield-Jackson. Add your flight number when you book." },
+    { icon: Plane, title: "1. Land at ATL", desc: "Take the free SkyTrain one stop to the Renaissance Hotel and wait in the lobby — we text you step-by-step directions. Add your flight number when you book." },
     { icon: MapPin, title: "2. Ride to Columbus", desc: `Relax for about ${Math.round((fromAtl.durationMinutes / 60) * 10) / 10} hours while we handle I-85 and I-185. We drop you at our Columbus lobby, or at your hotel if you add a drop-off.` },
     { icon: CalendarCheck, title: "3. Ride back after", desc: "Book a round trip and pick the van back to ATL that fits your flight home." },
   ];
@@ -142,7 +142,7 @@ export default async function FortMooreGraduationPage() {
               Flying into Atlanta for a Fort Moore graduation?
             </h1>
             <p className="text-[#A1A1AA] text-lg max-w-2xl mx-auto mb-8">
-              Volt picks you up at Hartsfield-Jackson Atlanta Airport (ATL) and brings you to Columbus, GA. Vans leave
+              Volt picks you up at the Renaissance Hotel, 2 minutes from Hartsfield-Jackson Atlanta Airport (ATL), and brings you to Columbus, GA. Vans leave
               ATL {every} {departureHours(fromAtl)}, every day of the week,
               for {dollars(s.pricing.adult)} per adult.
             </p>

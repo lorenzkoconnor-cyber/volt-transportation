@@ -329,7 +329,7 @@ export default function Step2Departures({
 
       {phoneOnly && (
         <p className="text-[#A1A1AA] text-xs">
-          {onlineNoticeRule(appSettings)}. Departures marked &ldquo;Call to book&rdquo; leave sooner than that — call Volt at{" "}
+          {onlineNoticeRule(appSettings)}. Departures marked &ldquo;Call to book&rdquo; leave sooner than that and don&apos;t have a van scheduled yet — call Volt at{" "}
           <a href={business.phoneHref} className="text-[#FCC300]">{business.phone}</a> and speak with a manager to book.
         </p>
       )}
@@ -534,7 +534,7 @@ function DepartureGrid({
           ? "Big time = when the van leaves Volt. The ATL arrival time is underneath."
           : toAirport
           ? "Choose when you'd like to arrive at ATL — we'll show when your shuttle leaves Volt."
-          : "Choose when you'd like to be picked up at ATL — we'll estimate your arrival in Columbus."}
+          : "Choose when you'd like to be picked up at the Renaissance Hotel by ATL (one free SkyTrain stop from the airport) — we'll estimate your arrival in Columbus."}
       </p>
       {slots.length === 0 ? (
         <div className="glass rounded-xl p-6 text-center">

@@ -22,6 +22,7 @@ import { fareDate } from "@/lib/holiday";
 import { codeLabel } from "@/lib/discount-codes";
 import { BOOSTER_FEE_CENTS } from "@/lib/booster";
 import { useAppSettings } from "@/context/SettingsContext";
+import { ATL_PICKUP, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 interface Props {
   confirmationNumber: string;
@@ -239,6 +240,20 @@ export default function Step5Confirmation({
             {money(Math.max(0, total - settings.military.amount))},
             and the discount applies automatically to future bookings. If we can&apos;t verify it, the full fare is charged.
           </p>
+        </div>
+      )}
+
+      {/* ATL pickups are at the Renaissance Hotel (2026-12-21) */}
+      {(search.from === "atl" || (!!returnSlot && search.to === "atl")) && (
+        <div className="glass rounded-2xl p-5 text-left border border-[#FCC300]/30">
+          <h3 className="text-white font-semibold mb-1">Your ATL pickup: {ATL_PICKUP.name}</h3>
+          <p className="text-[#A1A1AA] text-sm mb-3">
+            We pick up at the {ATL_PICKUP.fullName} ({ATL_PICKUP.address}), {ATL_PICKUP.near}. After landing:
+          </p>
+          <ol className="list-decimal pl-5 space-y-1.5 text-sm text-[#D4D4D8]">
+            {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+          <p className="text-[#D4D4D8] text-sm mt-3">Once you arrive, head inside and relax in the hotel lobby until your scheduled pickup time. We&apos;ll send you these directions again before your pickup.</p>
         </div>
       )}
 

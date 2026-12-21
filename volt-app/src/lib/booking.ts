@@ -22,7 +22,17 @@ export const PRICING = {
 export const MILITARY_DISCOUNT_AMOUNT = 10;
 // Website booking closes this long before a departure unless
 // booking_settings.online_booking_cutoff_minutes says otherwise (staff can still book).
-export const DEFAULT_ONLINE_CUTOFF_MINUTES = 720; // 12 hours notice (owner, 2026-11-29)
+export const DEFAULT_ONLINE_CUTOFF_MINUTES = 1440; // 24 hours notice (owner, 2026-12-21; was 12h)
+// Inside that cutoff riders can still book online onto a departure that is
+// already scheduled — someone is booked on it — while it has seats, until this
+// long before it leaves (owner, 2026-12-21). Empty departures need a call.
+export const JOIN_SCHEDULED_VAN_CLOSE_MINUTES = 30;
+
+/** Inside the cutoff: may a rider still book this departure online? */
+export function canJoinScheduledVan(t: { seatsBooked: number; seatsLeft: number; departsInMs: number; status: string }): boolean {
+  return t.status === "scheduled" && t.seatsBooked > 0 && t.seatsLeft > 0 &&
+    t.departsInMs >= JOIN_SCHEDULED_VAN_CLOSE_MINUTES * 60_000;
+}
 // Riders can cancel (for a refund minus the fee) until this long before their
 // first departure; after that it's non-refundable and they must call.
 export const CANCEL_NOTICE_HOURS = 24;
@@ -188,7 +198,8 @@ export interface DepartureSlot {
   totalSeats: number;
   // Set by the availability API, in Eastern time:
   departed?: boolean;   // already left — never offered
-  closed?: boolean;     // inside the online booking cutoff — staff only, riders call
+  closed?: boolean;     // inside the online booking cutoff and not joinable — staff only, riders call
+  joinable?: boolean;   // inside the cutoff, but a van is already scheduled with seats — riders may book
   // Owners/managers only (never sent to riders):
   custom?: boolean;     // off the regular schedule (a custom half-hour time)
   private?: boolean;    // private van — one booking only

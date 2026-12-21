@@ -16,7 +16,7 @@ const SPOTS = [
 export function DriverTripsCard({ settings, onSaved }: { settings: any; onSaved: () => void }) {
   return (
     <FieldsCard icon={MapPin} title="Driver Trips & ATL Pickups" settings={settings} onSaved={onSaved}
-      description="Drivers run their own trips from My Trips. Riders are texted the pickup spot for their terminal when the driver taps Arrived, and see it on their tracking page."
+      description="Drivers run their own trips from My Trips. All ATL pickups are now at the Renaissance Hotel lobby: riders are texted that spot when the driver taps Arrived and see it with directions on their tracking page. The terminal spots below are not used for pickups while that's the case."
       rows={[
         { column: "atl_wait_minutes", title: "Driver can mark a no-show after", suffix: "minutes at the stop" },
         { column: "atl_wait_max_minutes", title: "Office is alerted after", suffix: "minutes at the stop · riders are told the van waits this long" },

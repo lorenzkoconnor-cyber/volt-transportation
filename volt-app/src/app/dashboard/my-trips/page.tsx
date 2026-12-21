@@ -19,6 +19,7 @@ import type { ActionInput, OpsSettings, RunPayload } from "@/lib/driver-runs-ser
 import { phoneHref } from "@/lib/settings";
 import { waitLabel } from "@/lib/trip-merge";
 import { staffTripTime } from "@/lib/trip-timeline";
+import { ATL_PICKUP_SPOT_TEXT, ATL_PICKUP_STOP } from "@/lib/atl-pickup";
 
 interface Loaded {
   runs: RunPayload[];
@@ -37,6 +38,7 @@ const FALLBACK_SETTINGS: OpsSettings = {
     "Domestic – North": { text: "Domestic Terminal North, outside doors N1–N6 — the same spot where we drop off.", photo: null },
     "International (Concourse F)": { text: "International Terminal (Concourse F), at the arrivals/departures curb — the same spot where we drop off.", photo: null },
     "Terminal not given": { text: "Volt will text you the exact spot.", photo: null },
+    [ATL_PICKUP_STOP]: { text: ATL_PICKUP_SPOT_TEXT, photo: null },
   },
 };
 
@@ -113,7 +115,7 @@ export default function MyTripsPage() {
         heard.current.set(key, u.updatedAt);
         if (prev === undefined || prev === u.updatedAt) continue; // first load, or nothing new
         const first = r.name.split(" ")[0];
-        if (u.status === "outside") fresh.push(`${first} is outside at ${terminalShort(r.terminal)}.`);
+        if (u.status === "outside") fresh.push(`${first} is in the lobby at ${terminalShort(r.terminal)}.`);
         else if (u.status === "baggage") fresh.push(`${first} is at baggage claim, about ${u.delayMinutes ?? 10} minutes.`);
         else if (u.status === "delayed") fresh.push(`${first}'s flight is delayed${u.newLandingTime ? `, landing ${to12h(u.newLandingTime)}` : ""}.`);
         else if (u.status === "cant_make_it") fresh.push(`${first} can't make this ride.`);

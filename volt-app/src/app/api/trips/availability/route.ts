@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseUrl, SUPABASE_ANON_KEY } from "@/lib/supabase/url";
 import {
-  DEFAULT_FLIGHT_TIMING, DEFAULT_ONLINE_CUTOFF_MINUTES, arrivalFor, displayTime12h, runsAroundTheClock,
+  DEFAULT_FLIGHT_TIMING, DEFAULT_ONLINE_CUTOFF_MINUTES, arrivalFor, canJoinScheduledVan, displayTime12h, runsAroundTheClock,
   type FlightTimingSettings, type RouteSchedule,
 } from "@/lib/booking";
 import { CUSTOM_BOOKING_ROLES, easternInstant } from "@/lib/staff-pricing";
@@ -71,6 +71,8 @@ export async function GET(request: NextRequest) {
     // Times are judged in Eastern time on the server — never the rider's clock.
     //   departed: already left (never offered)
     //   closed:   inside the online cutoff — staff can still book it, riders must call
+    //   joinable: inside the cutoff, but someone is already booked and seats remain —
+    //             riders can book it online (owner, 2026-12-21)
     const cutoffMinutes = settings?.online_booking_cutoff_minutes ?? DEFAULT_ONLINE_CUTOFF_MINUTES;
     // Some Columbus → ATL times stay bookable online until shortly before departure.
     const cutoffRules = { ...settingsFromRow(settings), onlineCutoffMinutes: cutoffMinutes };
@@ -81,6 +83,9 @@ export async function GET(request: NextRequest) {
     const slots = (trips || []).map((trip: any) => {
       const seatsLeft = trip.total_capacity - trip.seats_booked;
       const departsIn = easternInstant(date, trip.departure_time.slice(0, 5)) - now;
+      const insideCutoff = departsIn < onlineCutoffFor(cutoffRules, originKey, trip.departure_time) * 60_000;
+      const joinable = insideCutoff && !trip.is_private &&
+        canJoinScheduledVan({ seatsBooked: trip.seats_booked, seatsLeft, departsInMs: departsIn, status: trip.status });
 
       return {
         id: trip.id,
@@ -94,7 +99,8 @@ export async function GET(request: NextRequest) {
         totalSeats: trip.total_capacity,
         ...(staffView ? { custom: !!trip.is_custom, private: !!trip.is_private } : {}),
         departed: departsIn <= 0,
-        closed: departsIn < onlineCutoffFor(cutoffRules, originKey, trip.departure_time) * 60_000 || trip.status === "boarding",
+        closed: (insideCutoff && !joinable) || trip.status === "boarding",
+        joinable,
       };
     });
 

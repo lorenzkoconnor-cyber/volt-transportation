@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { formatTime12h, formatDateLong, formatDateShort } from "@/lib/format";
 import { legTimes, atlSpot, minutesBetween, formatDuration, type ClockPoint } from "@/lib/trip-timeline";
+import { ATL_PICKUP } from "@/lib/atl-pickup";
 import { MUSEUM, MUSEUM_LEAD_MINUTES, museumDropoffAt, museumPickupAt } from "@/lib/columbus-stop";
 import { Plane, Building2, Truck, MapPin, AlertTriangle } from "lucide-react";
 
@@ -72,7 +73,8 @@ export function TripLegTimeline({
       at: t.leaveVolt, icon: "van", title: "Leave Volt to make the pickup", where: voltAddress,
       note: `latest time to leave · ${formatDuration(minutes)} drive`, key: true,
     });
-    steps.push({ at: t.atAtl, icon: "atl", title: "Pick up at ATL", where: atlWhere, key: true, warn: !spot });
+    // ATL pickups are at the Renaissance Hotel, whatever terminal the rider lands at (2026-12-21).
+    steps.push({ at: t.atAtl, icon: "atl", title: `Pick up at the ${ATL_PICKUP.name}`, where: `${ATL_PICKUP.fullName} · ${ATL_PICKUP.address}`, note: "riders wait in the hotel lobby", key: true });
     if (t.backAtVolt) steps.push({ at: t.backAtVolt, icon: "volt", title: "Back at Volt" });
     if (museum === "dropoff" && t.backAtVolt) {
       steps.push({ at: museumDropoffAt(t.backAtVolt.date, t.backAtVolt.time), icon: "atl", title: `Drop off at the ${MUSEUM.name}`, where: MUSEUM.address, note: `about ${MUSEUM_LEAD_MINUTES} min after the van gets to Volt`, key: true });
@@ -82,7 +84,7 @@ export function TripLegTimeline({
 
   const headline = t.kind === "to_atl"
     ? `Leave Volt ${formatTime12h(t.leaveVolt.time)} → drop off at ATL ${formatTime12h(t.atAtl.time)}`
-    : `Leave Volt ${formatTime12h(t.leaveVolt.time)} → pick up at ATL ${formatTime12h(t.atAtl.time)}`;
+    : `Leave Volt ${formatTime12h(t.leaveVolt.time)} → pick up at the ${ATL_PICKUP.name} ${formatTime12h(t.atAtl.time)}`;
 
   return (
     <div className="bg-white/3 rounded-xl p-4">

@@ -6,7 +6,7 @@
 // secret — it's what the public website shows.
 
 import { MILITARY_DISCOUNT_AMOUNT, PRICING } from "@/lib/booking";
-import { earliestOnlineDate, easternToday } from "@/lib/format";
+import { easternToday } from "@/lib/format";
 import { holidayDatesFor } from "@/lib/holiday";
 
 export interface Pricing {
@@ -84,8 +84,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   military: { enabled: true, amount: MILITARY_DISCOUNT_AMOUNT },
   business: business("(706) 530-5896", "support@contactvolt.com", "3885 Miller Road, Suite C", "Columbus, GA 31909", "Mon–Sat · 6:00 AM – 8:00 PM · Sun: open for booked trips only"),
   arriveEarlyMinutes: 20,
-  onlineCutoffMinutes: 720,
-  alwaysOpen: { times: [...DEFAULT_ALWAYS_OPEN_TIMES], cutoffMinutes: 720 }, // no early exception since 2026-11-29
+  onlineCutoffMinutes: 1440, // 24h since 2026-12-21 (scheduled vans with seats stay bookable)
+  alwaysOpen: { times: [...DEFAULT_ALWAYS_OPEN_TIMES], cutoffMinutes: 1440 }, // no early exception since 2026-11-29
   cancellationFeeCents: 1500,
   doorService: { pickupCents: 5000, dropoffCents: 5000 },
   shortNoticeHours: 36,
@@ -238,20 +238,12 @@ export function onlineCutoffFor(s: CutoffSettings, originKey: string | null | un
 }
 
 /**
- * First date riders may pick online: today when leaving Columbus and one of
- * today's always-bookable times is still open, otherwise the usual cutoff.
+ * First date riders may pick online: always today, since a departure that's
+ * already scheduled with seats can be booked inside the cutoff (owner,
+ * 2026-12-21). Step 2 marks the rest "Call to book".
  */
 export function earliestOnlineDateFrom(s: CutoffSettings, from: string | null | undefined, now: Date = new Date()): string {
-  const usual = earliestOnlineDate(s.onlineCutoffMinutes, now);
-  if (from !== "columbus" || !s.alwaysOpen.times.length) return usual;
-  const [h, m] = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false }).split(":").map(Number);
-  const nowMinutes = (h % 24) * 60 + m;
-  const cutoff = Math.min(s.alwaysOpen.cutoffMinutes, s.onlineCutoffMinutes);
-  const openToday = s.alwaysOpen.times.some((t) => {
-    const [th, tm] = t.split(":").map(Number);
-    return th * 60 + tm - nowMinutes >= cutoff;
-  });
-  return openToday ? easternToday(now) : usual;
+  return easternToday(now);
 }
 
 // "14:00" → "2 PM", "06:30" → "6:30 AM".
@@ -270,7 +262,7 @@ const minutesWords = (m: number) => (m % 60 === 0 ? `${m / 60} hour${m === 60 ? 
  * 6 AM, 8 AM, … 8 PM, which you can book online until 1 hour before departure".
  */
 export function onlineNoticeRule(s: CutoffSettings): string {
-  const base = `Online bookings need at least ${minutesWords(s.onlineCutoffMinutes)} notice`;
+  const base = `Online bookings need at least ${minutesWords(s.onlineCutoffMinutes)} notice, unless a van is already scheduled at that time with seats open`;
   const times = [...s.alwaysOpen.times].sort();
   if (!times.length || s.alwaysOpen.cutoffMinutes >= s.onlineCutoffMinutes) return base;
   return `${base}, except Columbus → ATL departures at ${times.map(shortTime).join(", ")}, ` +

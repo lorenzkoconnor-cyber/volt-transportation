@@ -12,6 +12,7 @@ import {
 import { getAppSettings } from "@/lib/settings-server";
 import { dollars, onlineNoticeRule, type AppSettings } from "@/lib/settings";
 import { displayTime12h } from "@/lib/booking";
+import { ATL_PICKUP_SENTENCE } from "@/lib/atl-pickup";
 import { aroundTheClock, departureWindow, MUSEUM_SENTENCE } from "@/lib/site-copy";
 
 // Search landing page for people who don't know Volt yet — "airport shuttle",
@@ -93,7 +94,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Where does the shuttle pick me up at the Atlanta airport?",
-      answer: "We pick up at the same spot we drop off at Hartsfield-Jackson: Domestic North (doors N1–N6), Domestic South (doors S1–S6), or International (arrivals/departures). Your driver texts you when the van arrives. We track your flight, so tell us your flight number when you book.",
+      answer: `${ATL_PICKUP_SENTENCE} After you land, collect your bags, follow the signs for ATL SkyTrain / Rental Car Center (doors W1/W2 on the Domestic side), ride the free SkyTrain one stop, then walk across the street to the hotel. We text you step-by-step directions before your pickup, and we track your flight, so tell us your flight number when you book.`,
     },
     {
       question: "Do I need to book the airport shuttle in advance?",
@@ -163,7 +164,7 @@ export default async function AirportShuttleServicePage() {
     { icon: Car, title: "Free parking in Columbus", desc: `Leave your car at our lobby on ${s.business.street.split(",")[0]} for free instead of paying for airport parking in Atlanta.` },
     { icon: Coffee, title: "A lounge, not a curb", desc: "Wait inside our air-conditioned passenger lounge with seating and a TV until it's time to board." },
     { icon: Luggage, title: "Luggage help & bottled water", desc: "Your driver loads and unloads your bags, and every rider gets complimentary bottled water." },
-    { icon: Plane, title: "Flight-based return pickups", desc: "Tell us your flight number and your driver meets you after baggage claim at Hartsfield-Jackson with a Volt sign." },
+    { icon: Plane, title: "Flight-based return pickups", desc: "Tell us your flight number, take the free SkyTrain one stop to the Renaissance Hotel, and relax in the lobby until your van arrives." },
     { icon: Shield, title: "Professional drivers", desc: "Background-checked, chauffeur-style drivers focused on getting you to your flight safely and on time." },
   ];
 
@@ -234,8 +235,8 @@ export default async function AirportShuttleServicePage() {
                 </p>
                 <p>
                   Volt&apos;s Columbus airport shuttle leaves from our lobby at {s.business.street},{" "}
-                  {s.business.cityLine} — and drops you at the domestic terminal curb. On the way home, your driver meets
-                  you after baggage claim and brings you back to your car.
+                  {s.business.cityLine} — and drops you at the domestic terminal curb. On the way home, take the free SkyTrain
+                  one stop to the Renaissance Hotel, wait in the lobby, and your driver brings you back to your car.
                 </p>
                 <p>
                   Travelers from Fort Benning, Phenix City, Auburn, Opelika, Harris County and LaGrange use Volt as their

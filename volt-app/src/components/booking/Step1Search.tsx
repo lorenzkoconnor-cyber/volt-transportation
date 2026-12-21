@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { ArrowRight, ArrowLeftRight } from "lucide-react";
 import { type BookingSearch, type FlightInfo, type PlaceKey, PLACES, calcPrice, flightDirection, money, pickPlace, placeKey, placeLabel } from "@/lib/booking";
 import { localDateString } from "@/lib/format";
-import { earliestOnlineDateFrom, onlineNoticeRule } from "@/lib/settings";
+import { earliestOnlineDateFrom } from "@/lib/settings";
 import { useAppSettings } from "@/context/SettingsContext";
 import FlightFields from "./FlightFields";
 import ChoiceSwitch from "./ChoiceSwitch";
@@ -102,7 +102,7 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
     }
     const travelDate = search.hasFlight ? search.outboundFlight.date : search.date;
     if (travelDate && travelDate < today) {
-      setError(`${onlineNoticeRule(appSettings)}. To book a trip sooner, call Volt at ${business.phone} and speak with a manager.`);
+      setError(staff ? "That date has already passed." : `That date has already passed. Need a ride today? Call Volt at ${business.phone}.`);
       return;
     }
     if (search.hasFlight) {

@@ -8,6 +8,7 @@ import { useAppSettings } from "@/context/SettingsContext";
 import { canAccessRoute } from "@/lib/permissions";
 import { easternToday, formatTime12h, formatDateLong } from "@/lib/format";
 import { atlSpot } from "@/lib/trip-timeline";
+import { ATL_PICKUP } from "@/lib/atl-pickup";
 import {
   addDays, addMonths, monthGrid, monthStart, weekday, tripItem, staffItem, vipItem, groupByDay, categoryLabel, easternNowStamp, isPastItem,
   type CalendarItem, type TripItem, type StaffItem,
@@ -527,7 +528,8 @@ function TripRiders({ item, canOpenBookings }: { item: TripItem; canOpenBookings
   if (err) return <p className="px-3 pb-3 text-red-400 text-sm">{err}</p>;
   if (!rows) return <div className="px-3 pb-3"><Loader2 className="w-4 h-4 text-[#FCC300] animate-spin" /></div>;
 
-  const riders = rows.map((r) => ({ r, flight: r.flight, spot: atlSpot(r.flight?.terminal) }));
+  // Every ATL pickup is at the Renaissance Hotel (2026-12-21); drop-offs go to the rider's terminal.
+  const riders = rows.map((r) => ({ r, flight: r.flight, spot: item.type === "pickup" ? ATL_PICKUP.name : atlSpot(r.flight?.terminal) }));
   const spots = new Map<string, number>();
   for (const x of riders) {
     const k = x.spot ?? "Terminal not given";
