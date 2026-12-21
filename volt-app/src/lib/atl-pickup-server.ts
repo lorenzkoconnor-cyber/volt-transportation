@@ -45,6 +45,8 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
     .select(LEG_SELECT)
     .eq("route.origin_key", "atl")
     .gte("departure_date", today)
+    // Only departures someone is booked on — thousands of empty ones are generated ahead.
+    .gt("seats_booked", 0)
     .in("status", ["scheduled", "boarding"]);
   if (error) {
     console.error("[atl-directions] trips", error);
@@ -61,7 +63,7 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
     .or(`trip_id.in.(${ids.join(",")}),return_trip_id.in.(${ids.join(",")})`);
   if (rErr) {
     console.error("[atl-directions] reservations", rErr);
-    return { error: rErr.message };
+    return { error: rErr.message || `reservations lookup failed (${ids.length} departures)` };
   }
 
   // Skip legs already handled, so each run doesn't retry every booking.
