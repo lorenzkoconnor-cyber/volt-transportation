@@ -4,6 +4,11 @@
 // email. The cron worker (/api/cron/reminders, every 10 min) sends them, so new
 // bookings get them within minutes and bookings made before the move to the
 // Renaissance Hotel (2026-12-21) get them on the first run.
+//
+// On the day of the pickup (DAY_OF_HOURS before it) riders get a SHORT text
+// reminder instead of the full directions again (owner, 2026-12-21), with
+// their tracking link, which shows the directions. Skipped when the full
+// directions went out less than SKIP_IF_SENT_WITHIN_HOURS earlier.
 
 import { enqueue } from "@/lib/notifications/queue";
 import { emailHtml, isDeliverableEmail, isEmailConfigured } from "@/lib/notifications/email";
@@ -11,7 +16,13 @@ import { isSmsConfigured } from "@/lib/notifications/sms";
 import { loadAppSettings } from "@/lib/settings-server";
 import { displayTime12h } from "@/lib/booking";
 import { easternToday } from "@/lib/format";
+import { easternInstant } from "@/lib/staff-pricing";
+import { trackUrl } from "@/lib/driver-runs-server";
 import { atlPickupDirections } from "@/lib/atl-pickup";
+
+const DAY_OF_HOURS = 3;
+const SKIP_IF_SENT_WITHIN_HOURS = 6;
+const HOUR = 3600_000;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
@@ -44,7 +55,7 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
 
   const tripById = new Map((trips ?? []).map((t: any) => [t.id, t]));
   const { data: resvs, error: rErr } = await sb.from("reservations")
-    .select("id, confirmation_number, trip_id, return_trip_id, sms_consent, customer:customers(first_name, phone, email)")
+    .select("id, confirmation_number, trip_id, return_trip_id, sms_consent, track_token, customer:customers(first_name, phone, email)")
     .eq("status", "confirmed")
     .is("deleted_at", null)
     .or(`trip_id.in.(${ids.join(",")}),return_trip_id.in.(${ids.join(",")})`);
@@ -56,9 +67,11 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
   // Skip legs already handled, so each run doesn't retry every booking.
   const resIds = (resvs ?? []).map((r: any) => r.id);
   const { data: already } = resIds.length
-    ? await sb.from("notifications").select("dedupe_key").in("reservation_id", resIds).in("kind", ["atl_directions", "atl_directions_email"])
+    ? await sb.from("notifications").select("dedupe_key, created_at").in("reservation_id", resIds).in("kind", ["atl_directions", "atl_directions_email", "atl_day_of"])
     : { data: [] };
   const done = new Set((already ?? []).map((n: any) => n.dedupe_key));
+  const sentAt = new Map<string, number>((already ?? []).map((n: any) => [n.dedupe_key, new Date(n.created_at).getTime()]));
+  const now = Date.now();
 
   const { business } = await loadAppSettings();
   const directions = atlPickupDirections();
@@ -88,6 +101,22 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
           channel: "email", to: c.email, subject, text: body,
           html: emailHtml("Welcome to Atlanta!", body, undefined, business),
           reservationId: r.id, kind: "atl_directions_email", dedupeKey: `atl_directions_email:${r.id}:${t.id}`,
+        });
+      }
+      // Day of: a short reminder (text only), not the full directions again.
+      const pickupAt = easternInstant(t.departure_date, String(t.departure_time).slice(0, 5));
+      const dayOfKey = `atl_day_of:${r.id}:${t.id}`;
+      const fullSentAt = sentAt.get(`atl_directions:${r.id}:${t.id}`);
+      const fullJustSent = items.some((i) => i.channel === "sms") ||
+        (fullSentAt !== undefined && now - fullSentAt < SKIP_IF_SENT_WITHIN_HOURS * HOUR);
+      if (sms && r.sms_consent && c.phone && !done.has(dayOfKey) && !fullJustSent &&
+        pickupAt - now <= DAY_OF_HOURS * HOUR && pickupAt - now > 20 * 60_000) {
+        items.push({
+          channel: "sms", to: c.phone,
+          text: `Volt Transportation: Hi ${c.first_name ?? "there"}, reminder: after you land, head to the Renaissance Hotel ` +
+            `(free SkyTrain, first stop) and wait in the lobby until your ${displayTime12h(t.departure_time)} pickup.` +
+            (r.track_token ? ` Directions: ${trackUrl(r.track_token)}` : ""),
+          reservationId: r.id, kind: "atl_day_of", dedupeKey: dayOfKey,
         });
       }
       for (const res of await enqueue(sb, items)) {
