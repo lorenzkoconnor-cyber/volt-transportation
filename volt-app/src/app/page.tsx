@@ -5,6 +5,7 @@ import HeroSection from "@/components/home/HeroSection";
 import WhyVolt from "@/components/home/WhyVolt";
 import PricingSection from "@/components/home/PricingSection";
 import ReviewsSection from "@/components/home/ReviewsSection";
+import AtlPickupSection from "@/components/home/AtlPickupSection";
 import SocialLinks from "@/components/home/SocialLinks";
 import LobbyGallery from "@/components/home/LobbyGallery";
 import HoursExplainer from "@/components/ui/HoursExplainer";
@@ -131,6 +132,7 @@ export default async function HomePage() {
           </div>
         </section>
         <ReviewsSection />
+        <AtlPickupSection business={settings.business} />
         <SocialLinks />
         <LobbyGallery />
         <FAQSection />

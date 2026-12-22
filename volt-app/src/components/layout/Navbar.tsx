@@ -13,6 +13,7 @@ const navLinks = [
   { href: "/",           label: "Home" },
   { href: "/how-it-works", label: "Services" },
   { href: "/locations",  label: "Routes" },
+  { href: "/atl-pickup", label: "ATL Pickup" },
   { href: "/about",      label: "About Us" },
   { href: "/contact",    label: "Contact" },
 ];
@@ -54,7 +55,7 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop nav — centered */}
-          <div className="hidden lg:flex items-center gap-8">
+          <div className="hidden lg:flex items-center gap-4 xl:gap-8 whitespace-nowrap">
             {navLinks.map((link) => (
               <Link
                 key={link.href}

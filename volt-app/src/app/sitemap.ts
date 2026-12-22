@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: "/airport-shuttle-service", priority: 0.9, changeFrequency: "monthly" as const },
     { url: "/pricing", priority: 0.9, changeFrequency: "monthly" as const },
     { url: "/locations", priority: 0.8, changeFrequency: "monthly" as const },
+    { url: "/atl-pickup", priority: 0.8, changeFrequency: "monthly" as const },
     { url: "/contact", priority: 0.7, changeFrequency: "monthly" as const },
     { url: "/military", priority: 0.7, changeFrequency: "monthly" as const },
     { url: "/fort-moore-graduation", priority: 0.7, changeFrequency: "monthly" as const },
