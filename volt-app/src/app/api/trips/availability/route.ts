@@ -7,7 +7,7 @@ import {
 } from "@/lib/booking";
 import { CUSTOM_BOOKING_ROLES, easternInstant } from "@/lib/staff-pricing";
 import { requireStaff } from "@/lib/staff-booking";
-import { HOLIDAY_SEATS_CLOSED, isHoliday, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
+import { isClosedDay, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
 import { onlineCutoffFor, settingsFromRow } from "@/lib/settings";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     const staff = searchParams.get("staff") === "1" ? await requireStaff(CUSTOM_BOOKING_ROLES) : null;
     const staffView = !!staff && !(staff instanceof NextResponse);
     const isOwner = staffView && staff.employee.role === "owner";
-    const ownerHoliday = isOwner && HOLIDAY_SEATS_CLOSED && isHoliday(date);
+    const ownerHoliday = isOwner && isClosedDay(date);
 
     // Find the route
     const { data: route, error: routeError } = await supabase

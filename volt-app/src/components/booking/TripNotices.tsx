@@ -6,7 +6,7 @@
 import { Landmark, Snowflake } from "lucide-react";
 import { displayTime12h, formatDate, type BookingSearch, type DepartureSlot } from "@/lib/booking";
 import { MUSEUM, MUSEUM_LEAD_MINUTES, clockText, museumDropoffAt, museumDropoffFromAtl, museumPickupAt } from "@/lib/columbus-stop";
-import { HOLIDAY_CLOSED_SENTENCE, HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED, HOLIDAY_TITLE, isHoliday } from "@/lib/holiday";
+import { HOLIDAY_CLOSED_SENTENCE, HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED, HOLIDAY_TITLE, isClosedDay, isHoliday } from "@/lib/holiday";
 
 /** How the museum stop works, in one or two short sentences. */
 export function museumRule(search: BookingSearch): string {
@@ -53,7 +53,7 @@ export function MuseumNotice({ search, outbound, returnSlot }: { search: Booking
 
 /** Shown when any of these trip dates is a holiday. */
 export function HolidayNotice({ dates }: { dates: (string | null | undefined)[] }) {
-  if (!dates.some((d) => isHoliday(d))) return null;
+  if (!dates.some((d) => isHoliday(d) || isClosedDay(d))) return null;
   return (
     <div role="note" className="rounded-xl p-4 flex items-start gap-3 border border-[#FCC300]/40 bg-[#FCC300]/10">
       <Snowflake className="w-5 h-5 text-[#FCC300] flex-shrink-0 mt-0.5" />

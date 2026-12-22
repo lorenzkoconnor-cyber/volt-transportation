@@ -3,7 +3,7 @@ import { requireStaff } from "@/lib/staff-booking";
 import { CUSTOM_BOOKING_ROLES, easternInstant } from "@/lib/staff-pricing";
 import { arrivalFor, displayTime12h, type DepartureSlot } from "@/lib/booking";
 import { loadAppSettings } from "@/lib/settings-server";
-import { HOLIDAY_SEATS_CLOSED, OWNER_ONLY_ERROR, isHoliday, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
+import { OWNER_ONLY_ERROR, isClosedDay, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     const isOwner = ctx.employee.role === "owner";
     const ownerOnly = isOwnerOnlyTrip({ departure_date: date, departure_time: time, route });
     if (ownerOnly && !isOwner) return bad(OWNER_ONLY_ERROR, 403);
-    const ownerHoliday = isOwner && HOLIDAY_SEATS_CLOSED && isHoliday(date);
+    const ownerHoliday = isOwner && isClosedDay(date);
 
     // Service pauses (Settings → Blackouts) apply to custom departures too.
     const iso = new Date(departsAt).toISOString();

@@ -1,6 +1,6 @@
 "use client";
 
-import { HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED, HOLIDAY_TITLE, fareDollars, holidayDatesFor, holidayLegCount } from "@/lib/holiday";
+import { HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED, HOLIDAY_TITLE, fareDollars, holidayDatesFor, holidayLegCount, isClosedDay } from "@/lib/holiday";
 import { useAppSettings } from "@/context/SettingsContext";
 import { dollars } from "@/lib/settings";
 import { useState, useEffect, useRef } from "react";
@@ -52,7 +52,7 @@ export default function HeroSection() {
 
   const tripDates = [date, roundTrip ? returnDate : null];
   const holidayLegs = HOLIDAY_SEATS_CLOSED ? 0 : holidayLegCount(tripDates, holidayDatesFor(tripDates));
-  const closedDay = HOLIDAY_SEATS_CLOSED && holidayDatesFor(tripDates).length > 0;
+  const closedDay = tripDates.some((d) => isClosedDay(d));
   const estimatedTotal =
     fareDollars({ adults, children, pets, extraBags }, P, roundTrip ? 2 : 1, holidayLegs);
 

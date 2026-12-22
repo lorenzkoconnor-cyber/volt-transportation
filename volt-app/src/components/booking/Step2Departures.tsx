@@ -26,7 +26,7 @@ import {
 } from "@/lib/booking";
 import { formatDateShort } from "@/lib/format";
 import { onlineNoticeRule } from "@/lib/settings";
-import { HOLIDAY_SEATS_CLOSED, fareDate, isHoliday, isRegularPriceVan } from "@/lib/holiday";
+import { HOLIDAY_SEATS_CLOSED, fareDate, isClosedDay, isRegularPriceVan } from "@/lib/holiday";
 import PriceSummary from "./PriceSummary";
 import { HolidayNotice, MuseumNotice } from "./TripNotices";
 
@@ -217,7 +217,7 @@ export default function Step2Departures({
   // Closed holidays: until a van is picked there's no $200 price to show.
   const priceDates = HOLIDAY_SEATS_CLOSED
     ? [selectedOutbound ? tripDates[0] : null, selectedReturn ? tripDates[1] : null] : tripDates;
-  const closedHoliday = HOLIDAY_SEATS_CLOSED && isHoliday(search.date);
+  const closedHoliday = isClosedDay(search.date);
   const canProceed =
     selectedOutbound !== null && (!search.roundTrip || selectedReturn !== null);
 

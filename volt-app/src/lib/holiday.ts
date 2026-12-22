@@ -19,14 +19,24 @@ export const HOLIDAY_DAYS_TEXT = "December 25, December 31 and January 1";
 // booking reopens just the departure it uses. To reopen for everyone, remove the
 // blackouts in Settings AND set this to false.
 export const HOLIDAY_SEATS_CLOSED: boolean = true;
+// December 24 is closed the same way (owner, 2026-12-22) but keeps the usual price.
+const CLOSED_DAYS = [...HOLIDAYS, "12-24"];
+export const CLOSED_DAYS_TEXT = "December 24, December 25, December 31 and January 1";
+export function isClosedDay(date: string | null | undefined): boolean {
+  return HOLIDAY_SEATS_CLOSED && !!date && CLOSED_DAYS.includes(date.slice(5, 10));
+}
 export const HOLIDAY_TITLE = HOLIDAY_SEATS_CLOSED ? "Holidays: closed to new bookings" : `Holiday price: $${HOLIDAY_SEAT} per seat`;
 export const HOLIDAY_CLOSED_SENTENCE =
-  `We're not taking new bookings for ${HOLIDAY_DAYS_TEXT}, except on the few trips marked "Regular price" when you book.`;
+  `We're not taking new bookings for ${CLOSED_DAYS_TEXT}, except on the few trips marked "Regular price" when you book.`;
 
 // Holiday vans that already had riders at the usual price when holiday pricing
 // started. Everyone on them, new riders too, pays the usual price so it stays
-// fair (owner, 2026-12-17). "date time from".
-const REGULAR_PRICE_VANS = ["2026-12-25 14:00 atl", "2026-12-25 22:00 atl", "2026-12-31 12:00 atl", "2027-01-01 14:00 atl"];
+// fair (owner, 2026-12-17). The December 24 ones had riders when that day closed,
+// so they stay open too. "date time from".
+const REGULAR_PRICE_VANS = [
+  "2026-12-24 04:00 columbus", "2026-12-24 06:00 columbus", "2026-12-24 12:00 columbus", "2026-12-24 18:00 atl",
+  "2026-12-25 14:00 atl", "2026-12-25 22:00 atl", "2026-12-31 12:00 atl", "2027-01-01 14:00 atl",
+];
 
 export function isRegularPriceVan(date: string | null | undefined, time: string | null | undefined, from: string | null | undefined): boolean {
   return !!date && !!time && REGULAR_PRICE_VANS.includes(`${date.slice(0, 10)} ${time.slice(0, 5)} ${from}`);
@@ -56,15 +66,15 @@ interface TripLike { departure_date?: string; departure_time?: string; route?: {
  * staff or managers. The vans that already had riders (regular price) stay open.
  */
 export function isOwnerOnlyTrip(t: TripLike | null | undefined): boolean {
-  return HOLIDAY_SEATS_CLOSED && isHoliday(tripFareDate(t));
+  return isClosedDay(tripFareDate(t));
 }
 
 /** Emptied by a holiday blackout: closed, but an owner's booking may reopen it. */
 export function ownerCanReopen(t: (TripLike & { status?: string; blackout_id?: string | null }) | null | undefined): boolean {
-  return HOLIDAY_SEATS_CLOSED && !!t && t.status === "cancelled" && !!t.blackout_id && isHoliday(t.departure_date);
+  return !!t && t.status === "cancelled" && !!t.blackout_id && isClosedDay(t.departure_date);
 }
 
-export const OWNER_ONLY_ERROR = `Only an owner can book trips on ${HOLIDAY_DAYS_TEXT}.`;
+export const OWNER_ONLY_ERROR = `Only an owner can book trips on ${CLOSED_DAYS_TEXT}.`;
 
 /**
  * The trip dates charged at the holiday price. `keep` = an existing booking
