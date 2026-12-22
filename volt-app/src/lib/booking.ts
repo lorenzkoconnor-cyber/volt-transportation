@@ -2,7 +2,7 @@
 
 import { BOOSTER_FEE_CENTS, boosterFeeCents, clampBoosters } from "@/lib/booster";
 import type { ColumbusStop } from "@/lib/columbus-stop";
-import { fareDollars, holidayDatesFor, holidayFareLines, holidayLegCount } from "@/lib/holiday";
+import { HOLIDAY_SEATS_CLOSED, fareDollars, holidayDatesFor, holidayFareLines, holidayLegCount } from "@/lib/holiday";
 
 // The original fares. Live prices come from Dashboard → Settings
 // (src/lib/settings.ts); these are the defaults and the prices of any booking
@@ -414,7 +414,7 @@ export function calcPrice(
   const extraBagTotal = search.extraBags * P.extraBag;
   const oneWaySubtotal = adultTotal + childTotal + petTotal + extraBagTotal;
   const legs = search.roundTrip ? 2 : 1;
-  const legDates = (opts.legDates ?? [search.date, search.returnDate]).slice(0, legs);
+  const legDates = (opts.legDates ?? (HOLIDAY_SEATS_CLOSED ? [] : [search.date, search.returnDate])).slice(0, legs);
   const holidayLegs = holidayLegCount(legDates, holidayDatesFor(legDates));
   const subtotal = fareDollars(search, P, legs, holidayLegs);
 

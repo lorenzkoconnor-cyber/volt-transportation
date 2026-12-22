@@ -13,6 +13,15 @@ export const HOLIDAY_SEAT = 200; // dollars, per seat per leg
 const HOLIDAYS = ["12-25", "12-31", "01-01"];
 export const HOLIDAY_DAYS_TEXT = "December 25, December 31 and January 1";
 
+// The $200 trips are closed to new bookings (owner, 2026-12-21). What stops the
+// booking is a service blackout per date in the database; this switch only
+// changes what the website says and estimates. To reopen, remove the blackouts
+// in Settings AND set this to false.
+export const HOLIDAY_SEATS_CLOSED: boolean = true;
+export const HOLIDAY_TITLE = HOLIDAY_SEATS_CLOSED ? "Holidays: closed to new bookings" : `Holiday price: $${HOLIDAY_SEAT} per seat`;
+export const HOLIDAY_CLOSED_SENTENCE =
+  `We're not taking new bookings for ${HOLIDAY_DAYS_TEXT}, except on the few trips marked "Regular price" when you book.`;
+
 // Holiday vans that already had riders at the usual price when holiday pricing
 // started. Everyone on them, new riders too, pays the usual price so it stays
 // fair (owner, 2026-12-17). "date time from".

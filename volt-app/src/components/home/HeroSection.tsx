@@ -1,6 +1,6 @@
 "use client";
 
-import { HOLIDAY_SEAT, fareDollars, holidayDatesFor, holidayLegCount } from "@/lib/holiday";
+import { HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED, HOLIDAY_TITLE, fareDollars, holidayDatesFor, holidayLegCount } from "@/lib/holiday";
 import { useAppSettings } from "@/context/SettingsContext";
 import { dollars } from "@/lib/settings";
 import { useState, useEffect, useRef } from "react";
@@ -51,7 +51,8 @@ export default function HeroSection() {
   const swapLocations = () => { setFrom(to); setTo(from); };
 
   const tripDates = [date, roundTrip ? returnDate : null];
-  const holidayLegs = holidayLegCount(tripDates, holidayDatesFor(tripDates));
+  const holidayLegs = HOLIDAY_SEATS_CLOSED ? 0 : holidayLegCount(tripDates, holidayDatesFor(tripDates));
+  const closedDay = HOLIDAY_SEATS_CLOSED && holidayDatesFor(tripDates).length > 0;
   const estimatedTotal =
     fareDollars({ adults, children, pets, extraBags }, P, roundTrip ? 2 : 1, holidayLegs);
 
@@ -280,6 +281,7 @@ export default function HeroSection() {
                   <p className="text-[#A1A1AA] text-xs">Estimated total</p>
                   <p className="text-white font-bold text-lg">{dollars(estimatedTotal)}</p>
                   {holidayLegs > 0 && <p className="text-[#FCC300] text-xs mt-0.5">Includes the ${HOLIDAY_SEAT} holiday seat price</p>}
+                  {closedDay && <p className="text-[#FCC300] text-xs mt-0.5">{HOLIDAY_TITLE}</p>}
                 </div>
                 <p className="text-[#A1A1AA] text-xs text-right max-w-[120px]">Final price confirmed at checkout</p>
               </div>

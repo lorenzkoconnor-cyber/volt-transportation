@@ -26,7 +26,7 @@ import {
 } from "@/lib/booking";
 import { formatDateShort } from "@/lib/format";
 import { onlineNoticeRule } from "@/lib/settings";
-import { fareDate, isRegularPriceVan } from "@/lib/holiday";
+import { HOLIDAY_SEATS_CLOSED, fareDate, isHoliday, isRegularPriceVan } from "@/lib/holiday";
 import PriceSummary from "./PriceSummary";
 import { HolidayNotice, MuseumNotice } from "./TripNotices";
 
@@ -214,6 +214,10 @@ export default function Step2Departures({
     fareDate(selectedOutbound?.date ?? search.date, selectedOutbound?.time, search.from),
     search.roundTrip ? fareDate(selectedReturn?.date ?? search.returnDate, selectedReturn?.time, search.to) : null,
   ];
+  // Closed holidays: until a van is picked there's no $200 price to show.
+  const priceDates = HOLIDAY_SEATS_CLOSED
+    ? [selectedOutbound ? tripDates[0] : null, selectedReturn ? tripDates[1] : null] : tripDates;
+  const closedHoliday = HOLIDAY_SEATS_CLOSED && isHoliday(search.date);
   const canProceed =
     selectedOutbound !== null && (!search.roundTrip || selectedReturn !== null);
 
@@ -248,7 +252,7 @@ export default function Step2Departures({
       ) : loadError ? (
         <div className="glass rounded-2xl p-10 text-center">
           <p className="text-white font-medium mb-1">No departures available for this date</p>
-          <p className="text-[#A1A1AA] text-sm">Try a different date, or call us and we&apos;ll get you on the road.</p>
+          <p className="text-[#A1A1AA] text-sm">{closedHoliday ? "We're closed to new bookings that day. Please try a different date." : "Try a different date, or call us and we'll get you on the road."}</p>
         </div>
       ) : search.hasFlight && outboundLeg ? (
         <>
@@ -336,7 +340,7 @@ export default function Step2Departures({
 
       {!loading && <MuseumNotice search={search} outbound={selectedOutbound} returnSlot={selectedReturn} />}
       <HolidayNotice dates={tripDates} />
-      <PriceSummary search={search} legDates={tripDates} />
+      <PriceSummary search={search} legDates={priceDates} />
 
       <Button
         disabled={!canProceed}

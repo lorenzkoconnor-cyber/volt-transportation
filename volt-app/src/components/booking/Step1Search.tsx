@@ -12,6 +12,7 @@ import { useAppSettings } from "@/context/SettingsContext";
 import FlightFields from "./FlightFields";
 import ChoiceSwitch from "./ChoiceSwitch";
 import { HolidayNotice, museumRule } from "./TripNotices";
+import { HOLIDAY_SEATS_CLOSED } from "@/lib/holiday";
 
 interface Props {
   initial: BookingSearch;
@@ -303,7 +304,7 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
         <div>
           <p className="text-[#A1A1AA] text-xs">Estimated total</p>
           <p className="text-white font-bold text-lg">
-            ${money(calcPrice({ ...search, boosterSeats: 0 }, { pricing: appSettings.pricing, legDates: tripDates }).total)}
+            ${money(calcPrice({ ...search, boosterSeats: 0 }, { pricing: appSettings.pricing, legDates: HOLIDAY_SEATS_CLOSED ? [] : tripDates }).total)}
           </p>
         </div>
         <p className="text-[#A1A1AA] text-xs max-w-[160px] text-right">

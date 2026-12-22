@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Check } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
-import { HOLIDAY_SEAT } from "@/lib/holiday";
+import { HOLIDAY_TITLE } from "@/lib/holiday";
 import { HOLIDAY_SENTENCE } from "@/lib/site-copy";
 import { dollars } from "@/lib/settings";
 
@@ -66,7 +66,7 @@ export default async function PricingSection() {
               ))}
             </div>
             <div className="p-5 border-t border-white/8">
-              <p className="text-white text-sm font-medium">Holiday price: ${HOLIDAY_SEAT} per seat</p>
+              <p className="text-white text-sm font-medium">{HOLIDAY_TITLE}</p>
               <p className="text-[#A1A1AA] text-sm mt-1">{HOLIDAY_SENTENCE}</p>
             </div>
             {military.enabled && (

@@ -6,7 +6,7 @@
 import { Landmark, Snowflake } from "lucide-react";
 import { displayTime12h, formatDate, type BookingSearch, type DepartureSlot } from "@/lib/booking";
 import { MUSEUM, MUSEUM_LEAD_MINUTES, clockText, museumDropoffAt, museumDropoffFromAtl, museumPickupAt } from "@/lib/columbus-stop";
-import { HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT, isHoliday } from "@/lib/holiday";
+import { HOLIDAY_CLOSED_SENTENCE, HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED, HOLIDAY_TITLE, isHoliday } from "@/lib/holiday";
 
 /** How the museum stop works, in one or two short sentences. */
 export function museumRule(search: BookingSearch): string {
@@ -58,10 +58,12 @@ export function HolidayNotice({ dates }: { dates: (string | null | undefined)[] 
     <div role="note" className="rounded-xl p-4 flex items-start gap-3 border border-[#FCC300]/40 bg-[#FCC300]/10">
       <Snowflake className="w-5 h-5 text-[#FCC300] flex-shrink-0 mt-0.5" />
       <div>
-        <p className="text-white text-sm font-semibold">Holiday price: ${HOLIDAY_SEAT} per seat</p>
+        <p className="text-white text-sm font-semibold">{HOLIDAY_TITLE}</p>
         <p className="text-[#D4D4D8] text-xs mt-1">
-          We run emergency trips on {HOLIDAY_DAYS_TEXT}. Seats leaving on those days are ${HOLIDAY_SEAT} each way,
-          unless the trip is marked &quot;Regular price&quot;. Trips on any other day are our usual price.
+          {HOLIDAY_SEATS_CLOSED ? HOLIDAY_CLOSED_SENTENCE : (
+            <>We run emergency trips on {HOLIDAY_DAYS_TEXT}. Seats leaving on those days are ${HOLIDAY_SEAT} each way,
+            unless the trip is marked &quot;Regular price&quot;. Trips on any other day are our usual price.</>
+          )}
         </p>
       </div>
     </div>

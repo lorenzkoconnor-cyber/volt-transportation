@@ -4,7 +4,7 @@
 
 import { dollars, type AppSettings, type RouteSchedule } from "@/lib/settings";
 import { MUSEUM, MUSEUM_LEAD_MINUTES } from "@/lib/columbus-stop";
-import { HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT } from "@/lib/holiday";
+import { HOLIDAY_CLOSED_SENTENCE, HOLIDAY_DAYS_TEXT, HOLIDAY_SEAT, HOLIDAY_SEATS_CLOSED } from "@/lib/holiday";
 import { CANCEL_NOTICE_HOURS, displayTime12h, runsAroundTheClock } from "@/lib/booking";
 
 function every(minutes: number): string {
@@ -54,7 +54,7 @@ export const LOBBY_OPEN_SENTENCE =
 export const MUSEUM_SENTENCE =
   `You can also choose the ${MUSEUM.name}, ${MUSEUM.address}, at no extra charge. The van picks up there ${MUSEUM_LEAD_MINUTES} minutes before its Volt departure time, and on the way home it drops off there about ${MUSEUM_LEAD_MINUTES} minutes after it gets back to Volt.`;
 
-export const HOLIDAY_SENTENCE =
+export const HOLIDAY_SENTENCE = HOLIDAY_SEATS_CLOSED ? HOLIDAY_CLOSED_SENTENCE :
   `We run emergency trips on ${HOLIDAY_DAYS_TEXT}. Seats leaving on those days are $${HOLIDAY_SEAT} each way, unless the trip is marked "Regular price" when you book.`;
 
 export function cancellationSentence(s: AppSettings): string {
@@ -80,7 +80,9 @@ export function faqItems(s: AppSettings): { question: string; answer: string }[]
     },
     {
       question: "Do you run on Christmas and New Year's?",
-      answer: `Yes. ${HOLIDAY_SENTENCE} Trips on other days are our usual price.`,
+      answer: HOLIDAY_SEATS_CLOSED
+        ? `${HOLIDAY_SENTENCE} Trips on all other days run as usual.`
+        : `Yes. ${HOLIDAY_SENTENCE} Trips on other days are our usual price.`,
     },
     {
       question: "Can I bring luggage?",
