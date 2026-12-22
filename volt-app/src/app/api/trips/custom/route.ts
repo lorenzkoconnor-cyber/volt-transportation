@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/staff-booking";
 import { CUSTOM_BOOKING_ROLES, easternInstant } from "@/lib/staff-pricing";
 import { arrivalFor, displayTime12h, type DepartureSlot } from "@/lib/booking";
 import { loadAppSettings } from "@/lib/settings-server";
+import { HOLIDAY_SEATS_CLOSED, OWNER_ONLY_ERROR, isHoliday, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -36,20 +37,28 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     if (!route) return bad("Unknown route.");
 
+    // Closed holidays: owners only, and the holiday pause doesn't stop them.
+    const isOwner = ctx.employee.role === "owner";
+    const ownerOnly = isOwnerOnlyTrip({ departure_date: date, departure_time: time, route });
+    if (ownerOnly && !isOwner) return bad(OWNER_ONLY_ERROR, 403);
+    const ownerHoliday = isOwner && HOLIDAY_SEATS_CLOSED && isHoliday(date);
+
     // Service pauses (Settings → Blackouts) apply to custom departures too.
     const iso = new Date(departsAt).toISOString();
     const { data: pauses } = await sb.from("service_blackouts")
       .select("direction, reason").is("removed_at", null).lte("starts_at", iso).gt("ends_at", iso);
     const dir = route.origin_key === "atl" ? "from_atl" : "to_atl";
     const pause = (pauses ?? []).find((b: any) => b.direction === "both" || b.direction === dir);
-    if (pause) return bad(`Service is paused then${pause.reason ? ` (${pause.reason})` : ""}. Remove the blackout in Settings first.`);
+    if (pause && !ownerHoliday) return bad(`Service is paused then${pause.reason ? ` (${pause.reason})` : ""}. Remove the blackout in Settings first.`);
 
-    const fields = "id, departure_date, departure_time, status, total_capacity, seats_booked, is_custom, is_private";
+    const fields = "id, departure_date, departure_time, status, total_capacity, seats_booked, is_custom, is_private, blackout_id";
     let { data: trip } = await sb.from("trips").select(fields)
       .eq("route_id", route.id).eq("departure_date", date).eq("departure_time", time).maybeSingle();
 
-    if (trip && trip.status === "cancelled") return bad("That departure was cancelled. Pick another time or reopen it in Dispatch.");
-    if (trip && !["scheduled", "boarding"].includes(trip.status)) return bad("That departure isn't taking bookings.");
+    // An emptied holiday slot stays closed until the owner's booking is saved.
+    const reopenable = isOwner && ownerCanReopen(trip);
+    if (trip && trip.status === "cancelled" && !reopenable) return bad("That departure was cancelled. Pick another time or reopen it in Dispatch.");
+    if (trip && !reopenable && !["scheduled", "boarding"].includes(trip.status)) return bad("That departure isn't taking bookings.");
 
     if (!trip) {
       const settings = await loadAppSettings();
@@ -92,6 +101,7 @@ export async function POST(request: NextRequest) {
       totalSeats: t.total_capacity,
       custom: t.is_custom,
       private: t.is_private,
+      ...(ownerOnly ? { ownerOnly } : {}),
     };
     return NextResponse.json({ slot });
   } catch (err) {

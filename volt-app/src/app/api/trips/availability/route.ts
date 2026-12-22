@@ -7,6 +7,7 @@ import {
 } from "@/lib/booking";
 import { CUSTOM_BOOKING_ROLES, easternInstant } from "@/lib/staff-pricing";
 import { requireStaff } from "@/lib/staff-booking";
+import { HOLIDAY_SEATS_CLOSED, isHoliday, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
 import { onlineCutoffFor, settingsFromRow } from "@/lib/settings";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,7 +20,8 @@ async function createClient(): Promise<any> {
 
 // GET /api/trips/availability?route_key=columbus-atl&date=2026-07-10[&staff=1]
 // Custom-time and private departures are never offered online; with staff=1 a
-// signed-in owner/manager gets them too (flagged on each slot).
+// signed-in owner/manager gets them too (flagged on each slot). Closed holiday
+// departures are left out for everyone but a signed-in owner.
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const routeKey = searchParams.get("route_key");   // "columbus-atl" or "atl-columbus"
@@ -34,7 +36,10 @@ export async function GET(request: NextRequest) {
 
   try {
     const supabase = await createClient();
-    const staffView = searchParams.get("staff") === "1" && !((await requireStaff(CUSTOM_BOOKING_ROLES)) instanceof NextResponse);
+    const staff = searchParams.get("staff") === "1" ? await requireStaff(CUSTOM_BOOKING_ROLES) : null;
+    const staffView = !!staff && !(staff instanceof NextResponse);
+    const isOwner = staffView && staff.employee.role === "owner";
+    const ownerHoliday = isOwner && HOLIDAY_SEATS_CLOSED && isHoliday(date);
 
     // Find the route
     const { data: route, error: routeError } = await supabase
@@ -53,11 +58,11 @@ export async function GET(request: NextRequest) {
     // flight-fit settings the booking flow uses to match departures to flights.
     let tripsQuery = supabase
       .from("trips")
-      .select("id, departure_time, total_capacity, seats_booked, status, is_custom, is_private")
+      .select("id, departure_time, total_capacity, seats_booked, status, is_custom, is_private, blackout_id")
       .eq("route_id", route.id)
       .eq("departure_date", date)
       // A van that's boarding hasn't left yet — staff can still put riders on it.
-      .in("status", ["scheduled", "boarding"])
+      .in("status", ownerHoliday ? ["scheduled", "boarding", "cancelled"] : ["scheduled", "boarding"])
       .order("departure_time");
     if (!staffView) tripsQuery = tripsQuery.eq("is_custom", false).eq("is_private", false);
     const [{ data: trips, error: tripsError }, { data: settings }] = await Promise.all([
@@ -78,9 +83,15 @@ export async function GET(request: NextRequest) {
     const cutoffRules = { ...settingsFromRow(settings), onlineCutoffMinutes: cutoffMinutes };
     const now = Date.now();
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const asTrip = (t: any) => ({ ...t, departure_date: date, route: { origin_key: originKey } });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const offered = (trips || []).filter((t: any) =>
+      t.status === "cancelled" ? isOwner && ownerCanReopen(asTrip(t)) : isOwner || !isOwnerOnlyTrip(asTrip(t)));
+
     // Format response
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const slots = (trips || []).map((trip: any) => {
+    const slots = offered.map((trip: any) => {
       const seatsLeft = trip.total_capacity - trip.seats_booked;
       const departsIn = easternInstant(date, trip.departure_time.slice(0, 5)) - now;
       const insideCutoff = departsIn < onlineCutoffFor(cutoffRules, originKey, trip.departure_time) * 60_000;
@@ -98,6 +109,7 @@ export async function GET(request: NextRequest) {
         seatsLeft,
         totalSeats: trip.total_capacity,
         ...(staffView ? { custom: !!trip.is_custom, private: !!trip.is_private } : {}),
+        ...(isOwner && isOwnerOnlyTrip(asTrip(trip)) ? { ownerOnly: true } : {}),
         departed: departsIn <= 0,
         closed: (insideCutoff && !joinable) || trip.status === "boarding",
         joinable,

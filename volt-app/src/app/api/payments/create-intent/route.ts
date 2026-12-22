@@ -9,7 +9,7 @@ import { CODE_ERRORS } from "@/lib/discount-codes";
 import { easternInstant } from "@/lib/staff-pricing";
 import { canJoinScheduledVan } from "@/lib/booking";
 import { loadAppSettings } from "@/lib/settings-server";
-import { tripFareDate } from "@/lib/holiday";
+import { isOwnerOnlyTrip, tripFareDate } from "@/lib/holiday";
 import { onlineCutoffFor, onlineNoticeRule, snapshotFrom } from "@/lib/settings";
 import { rateLimit, breakerTripped, recordFailure, DISCOUNT_BREAKER, DISCOUNT_PAUSED_ERROR } from "@/lib/rate-limit";
 
@@ -50,8 +50,8 @@ export async function POST(request: NextRequest) {
     for (const id of tripIds) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const t = (trips ?? []).find((x: any) => x.id === id);
-      // Custom-time and private departures are booked by staff only.
-      if (!t || t.status !== "scheduled" || t.is_custom || t.is_private) {
+      // Custom-time and private departures are booked by staff only; closed holidays by owners only.
+      if (!t || t.status !== "scheduled" || t.is_custom || t.is_private || isOwnerOnlyTrip(t)) {
         return NextResponse.json({ error: "That departure is no longer available. Please pick another time." }, { status: 409 });
       }
       // Online booking closes before departure (Eastern time) — staff book these.

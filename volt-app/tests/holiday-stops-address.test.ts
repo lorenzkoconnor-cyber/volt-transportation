@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fareDate, fareDollars, holidayDatesFor, holidayFareLines, holidayLegCount, isHoliday, tripFareDate } from "../src/lib/holiday.ts";
+import { fareDate, fareDollars, holidayDatesFor, holidayFareLines, holidayLegCount, isHoliday, isOwnerOnlyTrip, ownerCanReopen, tripFareDate } from "../src/lib/holiday.ts";
 import { legStops, museumPickupAt, riderLeg } from "../src/lib/columbus-stop.ts";
 import { addressError, formatAddress, parseAddress } from "../src/lib/address.ts";
 import { NO_DOOR, doorForTrip, dropoffOf, chooseDoor } from "../src/lib/door-service.ts";
@@ -118,4 +118,20 @@ test("round trips get both house services, one-ways get one", () => {
   assert.deepEqual([atl.pickup, atl.dropoff, dropoffOf(atl)], [false, true, addr]);
   const rt = doorForTrip(atl, { roundTrip: false, from: "atl" }, { roundTrip: true, from: "atl" });
   assert.deepEqual([rt.pickup, rt.dropoff, rt.pickupAddr], [true, true, addr]);
+});
+
+test("closed holidays: owner only, except the vans that already had riders", () => {
+  const trip = (d: string, t: string, o: string, extra = {}) => ({ departure_date: d, departure_time: t, route: { origin_key: o }, ...extra });
+  for (const d of ["2026-12-25", "2026-12-31", "2027-01-01"]) {
+    assert.ok(isOwnerOnlyTrip(trip(d, "08:00:00", "columbus")));
+    assert.ok(isOwnerOnlyTrip(trip(d, "08:00:00", "atl")));
+  }
+  for (const [d, t] of [["2026-12-25", "14:00:00"], ["2026-12-25", "22:00:00"], ["2026-12-31", "12:00:00"], ["2027-01-01", "14:00:00"]]) {
+    assert.ok(!isOwnerOnlyTrip(trip(d, t, "atl")));
+  }
+  assert.ok(!isOwnerOnlyTrip(trip("2026-12-26", "08:00:00", "atl")));
+  // Only a slot the holiday blackout emptied can be reopened, not one staff cancelled.
+  assert.ok(ownerCanReopen(trip("2026-12-25", "08:00:00", "atl", { status: "cancelled", blackout_id: "b" })));
+  assert.ok(!ownerCanReopen(trip("2026-12-25", "08:00:00", "atl", { status: "cancelled", blackout_id: null })));
+  assert.ok(!ownerCanReopen(trip("2026-12-24", "08:00:00", "atl", { status: "cancelled", blackout_id: "b" })));
 });

@@ -13,10 +13,11 @@ export const HOLIDAY_SEAT = 200; // dollars, per seat per leg
 const HOLIDAYS = ["12-25", "12-31", "01-01"];
 export const HOLIDAY_DAYS_TEXT = "December 25, December 31 and January 1";
 
-// The $200 trips are closed to new bookings (owner, 2026-12-21). What stops the
-// booking is a service blackout per date in the database; this switch only
-// changes what the website says and estimates. To reopen, remove the blackouts
-// in Settings AND set this to false.
+// The $200 trips are closed to new bookings (owner, 2026-12-21), except that an
+// OWNER may still book anything on these days (2026-12-22). Empty departures are
+// also cancelled by a service blackout per date in the database; an owner's
+// booking reopens just the departure it uses. To reopen for everyone, remove the
+// blackouts in Settings AND set this to false.
 export const HOLIDAY_SEATS_CLOSED: boolean = true;
 export const HOLIDAY_TITLE = HOLIDAY_SEATS_CLOSED ? "Holidays: closed to new bookings" : `Holiday price: $${HOLIDAY_SEAT} per seat`;
 export const HOLIDAY_CLOSED_SENTENCE =
@@ -47,6 +48,23 @@ export function tripFareDate(t: { departure_date?: string; departure_time?: stri
 export function isHoliday(date: string | null | undefined): boolean {
   return !!date && HOLIDAYS.includes(date.slice(5, 10));
 }
+
+interface TripLike { departure_date?: string; departure_time?: string; route?: { origin_key?: string } | null }
+
+/**
+ * A closed-holiday departure: only an owner may book it — not riders, office
+ * staff or managers. The vans that already had riders (regular price) stay open.
+ */
+export function isOwnerOnlyTrip(t: TripLike | null | undefined): boolean {
+  return HOLIDAY_SEATS_CLOSED && isHoliday(tripFareDate(t));
+}
+
+/** Emptied by a holiday blackout: closed, but an owner's booking may reopen it. */
+export function ownerCanReopen(t: (TripLike & { status?: string; blackout_id?: string | null }) | null | undefined): boolean {
+  return HOLIDAY_SEATS_CLOSED && !!t && t.status === "cancelled" && !!t.blackout_id && isHoliday(t.departure_date);
+}
+
+export const OWNER_ONLY_ERROR = `Only an owner can book trips on ${HOLIDAY_DAYS_TEXT}.`;
 
 /**
  * The trip dates charged at the holiday price. `keep` = an existing booking

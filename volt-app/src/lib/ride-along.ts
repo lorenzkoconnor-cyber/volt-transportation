@@ -14,7 +14,7 @@
 import { createAdminDb, normalizePayload, priceCheckout } from "@/lib/checkout";
 import { getStripeServer } from "@/lib/stripe/server";
 import { loadAppSettings } from "@/lib/settings-server";
-import { HOLIDAY_SEAT, isHoliday, tripFareDate } from "@/lib/holiday";
+import { HOLIDAY_SEAT, isHoliday, isOwnerOnlyTrip, tripFareDate } from "@/lib/holiday";
 import { snapshotFrom } from "@/lib/settings";
 import { easternInstant } from "@/lib/staff-pricing";
 import { LOCATIONS } from "@/lib/booking";
@@ -45,8 +45,8 @@ export function rideAlongUrl(token: string): string {
 const departsAt = (t: any) => easternInstant(t.departure_date, String(t.departure_time).slice(0, 5));
 
 function tripOpen(t: any, now = Date.now()): boolean {
-  // A private van takes no walk-up riders.
-  if (!t || !BOOKABLE.includes(t.status) || t.is_private) return false;
+  // A private van takes no walk-up riders; nor does an owner-only holiday van.
+  if (!t || !BOOKABLE.includes(t.status) || t.is_private || isOwnerOnlyTrip(t)) return false;
   const at = departsAt(t);
   return at > now - LATE_GRACE_MS && at < now + AHEAD_MS;
 }

@@ -633,12 +633,17 @@ function DepartureGrid({
 function SlotTags({ slot, from }: { slot: DepartureSlot; from: string }) {
   // A holiday van that stays at the usual price (holiday.ts).
   const regular = isRegularPriceVan(slot.date, slot.time, from);
-  if (!slot.custom && !slot.private && !regular) return null;
+  if (!slot.custom && !slot.private && !slot.ownerOnly && !regular) return null;
   return (
     <span className="inline-flex items-center justify-center gap-1 flex-wrap">
       {regular && (
         <span className="text-[10px] font-semibold text-white bg-emerald-700 px-1.5 py-0.5 rounded whitespace-nowrap">
           Regular price
+        </span>
+      )}
+      {slot.ownerOnly && (
+        <span className="text-[10px] font-semibold text-[#0A0A0A] bg-[#FFE08A] px-1.5 py-0.5 rounded whitespace-nowrap">
+          Owner only
         </span>
       )}
       {slot.custom && (

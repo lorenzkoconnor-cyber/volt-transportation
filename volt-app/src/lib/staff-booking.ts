@@ -37,7 +37,7 @@ import { cashReceivedError, cashReceivedNote } from "@/lib/cash";
 import { loadMessageInfo, notifyConfirmation, notifyUpdated } from "@/lib/reservation-messages";
 import { loadAppSettings } from "@/lib/settings-server";
 import { snapshotFrom, snapshotPricing } from "@/lib/settings";
-import { holidayDatesFor, holidayLegCount, tripFareDate } from "@/lib/holiday";
+import { OWNER_ONLY_ERROR, holidayDatesFor, holidayLegCount, isOwnerOnlyTrip, ownerCanReopen, tripFareDate } from "@/lib/holiday";
 import { addressError, parseAddress } from "@/lib/address";
 import { MUSEUM } from "@/lib/columbus-stop";
 import { alertIfShortNotice } from "@/lib/notifications/alerts";
@@ -218,7 +218,7 @@ export function normalizePayment(p: any): StaffPayment {
 
 // ── Trips ─────────────────────────────────────────────────────────────────────
 const TRIP_FIELDS =
-  "id, departure_date, departure_time, status, total_capacity, seats_booked, is_custom, is_private, " +
+  "id, departure_date, departure_time, status, total_capacity, seats_booked, is_custom, is_private, blackout_id, " +
   "route:routes(id, name, origin_key, destination_key, origin_label, destination_label, duration_minutes)";
 
 interface LegTrips { out: any; ret: any | null }
@@ -231,7 +231,13 @@ async function loadLegTrips(
   const out = trips?.find((t: any) => t.id === payload.tripId);
   if (!out) return { error: "That departure no longer exists." };
   // Staff can book right up until the van leaves — including while it's boarding.
-  const usable = (t: any) => t.status === "scheduled" || t.status === "boarding" || allowedExisting.includes(t.id);
+  // Closed holidays: only an owner may book, and may use a slot the holiday emptied.
+  const isOwner = role === "owner";
+  if (!isOwner && (trips ?? []).some((t: any) => isOwnerOnlyTrip(t) && !allowedExisting.includes(t.id))) {
+    return { error: OWNER_ONLY_ERROR };
+  }
+  const usable = (t: any) => t.status === "scheduled" || t.status === "boarding" || allowedExisting.includes(t.id) ||
+    (isOwner && ownerCanReopen(t));
   if (!usable(out)) return { error: "That departure is no longer taking bookings." };
   const now = Date.now();
   const departs = (t: any) => easternInstant(t.departure_date, t.departure_time.slice(0, 5));
@@ -302,6 +308,15 @@ async function moveSeats(sb: Db, before: Map<string, number>, after: Map<string,
   }
   for (const [id, n] of releases) await sb.rpc("decrement_seats_booked", { p_trip_id: id, p_count: n });
   return null;
+}
+
+/** Puts back on the schedule any holiday slot an owner just booked. Call once its seats are taken. */
+async function reopenHolidayTrips(sb: Db, legs: LegTrips): Promise<string | null> {
+  const ids = [legs.out, legs.ret].filter((t) => ownerCanReopen(t)).map((t) => t.id);
+  if (!ids.length) return null;
+  const { error } = await sb.from("trips").update({ status: "scheduled", blackout_id: null }).in("id", ids).eq("status", "cancelled");
+  if (error) console.error("[staff-booking] could not reopen holiday departure", error);
+  return error ? "Could not open that holiday departure. Please try again." : null;
 }
 
 // Free seats on each trip, counting this reservation's own seats as free.
@@ -473,6 +488,11 @@ export async function createStaffReservation(
   const needs = seatNeeds(legs.out.id, legs.ret?.id ?? null, seats);
   const seatError = await moveSeats(sb, new Map(), needs);
   if (seatError) return { error: seatError };
+  const reopenError = await reopenHolidayTrips(sb, legs);
+  if (reopenError) {
+    await moveSeats(sb, needs, new Map());
+    return { error: reopenError };
+  }
 
   let reservationId: string | null = null;
   try {
@@ -655,6 +675,9 @@ export async function planEdit(sb: Db, resv: any, input: StaffInput, role: strin
 
   const oldSeats = (resv.adults ?? 0) + (resv.children ?? 0);
   const newSeats = payload.adults + payload.children;
+  if (newSeats > oldSeats && role !== "owner" && [legs.out, legs.ret].some((t) => isOwnerOnlyTrip(t))) {
+    return { error: OWNER_ONLY_ERROR };
+  }
   const held = seatNeeds(resv.trip_id, resv.is_round_trip ? resv.return_trip_id : null, oldSeats);
   const privateErr = privateConflict(legs, held);
   if (privateErr) return { error: privateErr };
@@ -942,11 +965,13 @@ export async function finishEdit(sb: Db, changeId: string, cashRows: Record<stri
   // Seats first — the only step that can fail for lack of space.
   const oldSeats = (resv.adults ?? 0) + (resv.children ?? 0);
   const newSeats = input.payload.adults + input.payload.children;
-  const seatError = await moveSeats(
-    sb,
-    seatNeeds(resv.trip_id, resv.is_round_trip ? resv.return_trip_id : null, oldSeats),
-    seatNeeds(plan.legs.out.id, plan.legs.ret?.id ?? null, newSeats),
-  );
+  const seatsBefore = seatNeeds(resv.trip_id, resv.is_round_trip ? resv.return_trip_id : null, oldSeats);
+  const seatsAfter = seatNeeds(plan.legs.out.id, plan.legs.ret?.id ?? null, newSeats);
+  let seatError = await moveSeats(sb, seatsBefore, seatsAfter);
+  if (!seatError) {
+    seatError = await reopenHolidayTrips(sb, plan.legs);
+    if (seatError) await moveSeats(sb, seatsAfter, seatsBefore);
+  }
   if (seatError) {
     if (rows.length) await sb.from("payments").insert(rows.map((r) => ({ ...r, reservation_id: resv.id, refund_amount_cents: 0, reservation_change_id: changeId })));
     return fail(`${seatError} Nothing was changed${cardPaid ? " — the card payment shows as a refund due" : ""}.`);

@@ -203,6 +203,7 @@ export interface DepartureSlot {
   // Owners/managers only (never sent to riders):
   custom?: boolean;     // off the regular schedule (a custom half-hour time)
   private?: boolean;    // private van — one booking only
+  ownerOnly?: boolean;  // closed holiday — sent to owners only
 }
 
 export interface Passenger {
