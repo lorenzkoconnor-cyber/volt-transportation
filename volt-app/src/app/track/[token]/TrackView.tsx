@@ -5,7 +5,7 @@ import { Phone, MapPin, Check, Clock, Plane, Luggage, ArrowLeftRight, XCircle, L
 import VanProgressBar from "@/components/driver/VanProgressBar";
 import { MESSAGE_MAX, RIDER_STARTERS, terminalShort, to12h } from "@/lib/driver-run";
 import type { TrackPayload } from "@/lib/track-server";
-import { ATL_PICKUP, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
+import { ATL_PICKUP, ATL_PICKUP_ARRIVED, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 const card = "rounded-2xl bg-white/[0.04] border border-white/10";
 const optBtn = "w-full rounded-xl border border-white/15 text-white text-sm font-medium py-3.5 px-4 text-left flex items-center gap-3 active:bg-white/10 disabled:opacity-40";
@@ -117,7 +117,7 @@ export default function TrackView({ token, initial }: { token: string; initial: 
               <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
                 {ATL_PICKUP_STEPS.map((s) => <li key={s}>{s}</li>)}
               </ol>
-              <p className="text-[#D4D4D8] text-sm">Once you arrive, head inside and relax in the hotel lobby until your pickup time.</p>
+              <p className="text-[#D4D4D8] text-sm">{ATL_PICKUP_ARRIVED}</p>
               <a href={ATL_PICKUP.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-[#FCC300] text-sm inline-flex items-center gap-1">
                 <MapPin className="w-4 h-4" /> Open in Maps
               </a>

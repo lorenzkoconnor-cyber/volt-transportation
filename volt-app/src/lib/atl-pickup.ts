@@ -26,21 +26,25 @@ export const ATL_PICKUP_SENTENCE =
   `We pick up at the ${ATL_PICKUP.name} (${ATL_PICKUP.near}), about 2 minutes from the airport on the free ATL SkyTrain. ` +
   "Wait in the hotel lobby until your pickup time.";
 
+/** The owner's simple steps (2026-12-21), word for word. Shown on the site and sent to riders. */
 export const ATL_PICKUP_STEPS = [
-  "Collect your luggage then head towards the Ground Transportation area by the Domestic side of the airport.",
-  "Follow the signs for ATL SkyTrain / Rental Car Center. Exit through doors W1/W2, walk across the crosswalk then take the escalator or elevator up to the SkyTrain station.",
-  "Take the Free SkyTrain and get off at the first stop (about 2 minutes).",
-  "Take the elevator downstairs, then walk across the street to the Renaissance Hotel.",
+  'Follow the sign that says "Ground Transportation" and go out doors W1 or W2.',
+  "Cross at the crosswalk then turn left to the SkyTrain entrance.",
+  "Go up the escalator/ elevator to the station.",
+  "Get on the train. It's free. No ticket needed.",
+  "Get off at the FIRST stop. It takes about 2 minutes.",
+  "Take the elevator down.",
+  "Walk across the street to the Renaissance Hotel.",
 ] as const;
 
+export const ATL_PICKUP_ARRIVED = "You made it! Go inside, sit in the lobby, and relax until your pickup time.";
+
 /** The owner's "Welcome to Atlanta!" directions, word for word. */
-export function atlPickupDirections(): string {
+export function atlPickupDirections(phone: string): string {
   return [
-    "Welcome to Atlanta!",
-    "After landing, please follow these steps to reach our pickup location at the Renaissance Hotel (near the Georgia International Convention Center):",
-    "",
-    ...ATL_PICKUP_STEPS.map((s, i) => `${i + 1}- ${s}`),
-    "",
-    "Once you arrive: Please head inside and relax in the hotel lobby until your scheduled pickup time!",
-  ].join("\n");
+    "Welcome to Atlanta! Your Volt van picks you up at the Renaissance Hotel. It's one quick, free train ride away.",
+    ...ATL_PICKUP_STEPS.map((s, i) => `${i + 1}: ${s}`),
+    ATL_PICKUP_ARRIVED,
+    `Lost? Call us at ${phone} and we'll help you get there.`,
+  ].join("\n\n");
 }

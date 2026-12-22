@@ -94,7 +94,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Where does the shuttle pick me up at the Atlanta airport?",
-      answer: `${ATL_PICKUP_SENTENCE} After you land, collect your bags, follow the signs for ATL SkyTrain / Rental Car Center (doors W1/W2 on the Domestic side), ride the free SkyTrain one stop, then walk across the street to the hotel. We text you step-by-step directions before your pickup, and we track your flight, so tell us your flight number when you book.`,
+      answer: `${ATL_PICKUP_SENTENCE} Follow the "Ground Transportation" sign out doors W1 or W2, cross at the crosswalk, turn left to the SkyTrain entrance, ride the free train to the first stop, then walk across the street to the hotel. We text you step-by-step directions before your pickup, and we track your flight, so tell us your flight number when you book.`,
     },
     {
       question: "Do I need to book the airport shuttle in advance?",

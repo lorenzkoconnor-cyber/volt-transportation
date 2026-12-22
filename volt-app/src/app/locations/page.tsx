@@ -9,7 +9,7 @@ import { GOOGLE_MAPS_URL, departureWindow } from "@/lib/site-copy";
 import { Button } from "@/components/ui/button";
 import { MapPin, ArrowRight, Clock, Car, Plane, Navigation, Landmark } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
-import { ATL_PICKUP, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
+import { ATL_PICKUP, ATL_PICKUP_ARRIVED, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 export const metadata: Metadata = {
   title: "Locations | Columbus GA & ATL Airport Pickup Points",
@@ -230,7 +230,7 @@ export default async function LocationsPage() {
                     <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
                       {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
                     </ol>
-                    <p className="text-[#D4D4D8] text-sm mt-2">Once you arrive, head inside and relax in the hotel lobby until your scheduled pickup time.</p>
+                    <p className="text-[#D4D4D8] text-sm mt-2">{ATL_PICKUP_ARRIVED}</p>
                   </div>
                 </div>
 

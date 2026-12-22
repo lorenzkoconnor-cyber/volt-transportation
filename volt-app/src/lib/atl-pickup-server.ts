@@ -76,7 +76,7 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
   const now = Date.now();
 
   const { business } = await loadAppSettings();
-  const directions = atlPickupDirections();
+  const directions = atlPickupDirections(business.phone);
   let due = 0;
   let sent = 0;
   let failed = 0;
@@ -98,7 +98,7 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
       }
       if (email && isDeliverableEmail(c.email) && !done.has(`atl_directions_email:${r.id}:${t.id}`)) {
         const subject = `Your ATL pickup is at the Renaissance Hotel — ${when}`;
-        const body = `${intro.replace(/^Volt Transportation: /, "")}\n\n${directions}\n\nQuestions? Call Volt at ${business.phone}.`;
+        const body = `${intro.replace(/^Volt Transportation: /, "")}\n\n${directions}`;
         items.push({
           channel: "email", to: c.email, subject, text: body,
           html: emailHtml("Welcome to Atlanta!", body, undefined, business),

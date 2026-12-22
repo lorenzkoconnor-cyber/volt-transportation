@@ -22,7 +22,7 @@ import { fareDate } from "@/lib/holiday";
 import { codeLabel } from "@/lib/discount-codes";
 import { BOOSTER_FEE_CENTS } from "@/lib/booster";
 import { useAppSettings } from "@/context/SettingsContext";
-import { ATL_PICKUP, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
+import { ATL_PICKUP, ATL_PICKUP_ARRIVED, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 interface Props {
   confirmationNumber: string;
@@ -253,7 +253,7 @@ export default function Step5Confirmation({
           <ol className="list-decimal pl-5 space-y-1.5 text-sm text-[#D4D4D8]">
             {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
           </ol>
-          <p className="text-[#D4D4D8] text-sm mt-3">Once you arrive, head inside and relax in the hotel lobby until your scheduled pickup time. We&apos;ll also send you these directions, plus a quick reminder on the day of your pickup.</p>
+          <p className="text-[#D4D4D8] text-sm mt-3">{ATL_PICKUP_ARRIVED} We&apos;ll also send you these directions, plus a quick reminder on the day of your pickup.</p>
         </div>
       )}
 
