@@ -8,7 +8,7 @@
 //   • Practice mode           — the same rules on a pretend trip, nothing sent
 //
 // Between taps nothing is known for sure, so positions are ESTIMATES from the
-// clock: minutes since the van left ÷ the route's drive time, capped at 90%
+// clock: minutes since the van left ÷ LIVE_DRIVE_MINUTES, capped at 90%
 // so the page never claims "arrived" on its own.
 // ──────────────────────────────────────────────────────────────────────────────
 
@@ -23,6 +23,14 @@ export function terminalShort(t: string): string {
   if (t === UNKNOWN_TERMINAL) return "Terminal not given";
   return t.replace(" – ", " ");
 }
+
+/**
+ * How long the drive really takes, for live tracking only: ETAs and the moving
+ * van (owner, 2026-12-28). The schedule keeps the route's 2 hours
+ * (routes.duration_minutes / routeMinutes): when vans leave, arrival times,
+ * driver hours and late alerts.
+ */
+export const LIVE_DRIVE_MINUTES = 90;
 
 export type RunKind = "from_atl" | "to_atl";
 
@@ -362,8 +370,8 @@ export interface Position {
   eta: { label: string; from: string; to: string } | null; // next place the van is headed
 }
 
-export function estimatePosition(d: DerivedRun, routeMinutes: number, now: number): Position {
-  const r = routeMinutes * MIN;
+export function estimatePosition(d: DerivedRun, now: number): Position {
+  const r = LIVE_DRIVE_MINUTES * MIN;
   const win = (target: number, label: string) => ({ label, from: iso(target - 5 * MIN), to: iso(target + 15 * MIN) });
 
   // Merged drop-off, all done: the van stays at ATL for its pickup.
@@ -428,7 +436,7 @@ export function estimatePosition(d: DerivedRun, routeMinutes: number, now: numbe
 }
 
 /** When the van should reach a rider's stop (from_atl), or null once it's there / done. */
-export function etaForStop(d: DerivedRun, terminal: string, routeMinutes: number, now: number): { from: string; to: string } | null {
+export function etaForStop(d: DerivedRun, terminal: string, now: number): { from: string; to: string } | null {
   if (d.kind !== "from_atl") return null;
   const idx = d.stops.findIndex((s) => s.terminal === terminal);
   if (idx === -1) return null;
@@ -447,7 +455,7 @@ export function etaForStop(d: DerivedRun, terminal: string, routeMinutes: number
     const prev = d.stops.filter((s) => s.doneAt).sort((a, b) => ms(b.doneAt!) - ms(a.doneAt!))[0];
     t = ms(d.lastDoneAt);
     at = prev.terminal;
-  } else t = Math.max(now, ms(d.leftVoltAt!) + routeMinutes * MIN);
+  } else t = Math.max(now, ms(d.leftVoltAt!) + LIVE_DRIVE_MINUTES * MIN);
 
   // Add the stops still to work before this one.
   for (const s of d.stops) {

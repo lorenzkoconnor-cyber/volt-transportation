@@ -9,6 +9,7 @@ import { GOOGLE_MAPS_URL, departureWindow } from "@/lib/site-copy";
 import { Button } from "@/components/ui/button";
 import { MapPin, ArrowRight, Clock, Car, Plane, Navigation, Landmark } from "lucide-react";
 import { getAppSettings } from "@/lib/settings-server";
+import AtlPickupVideo from "@/components/ui/AtlPickupVideo";
 import { ATL_PICKUP, ATL_PICKUP_ARRIVED, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 export const metadata: Metadata = {
@@ -227,10 +228,15 @@ export default async function LocationsPage() {
 
                   <div className="glass rounded-xl p-4 border border-[#FCC300]/20">
                     <p className="text-[#FCC300] text-sm font-medium mb-2">✈️ Getting from the airport to the {ATL_PICKUP.name}</p>
-                    <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
-                      {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
-                    </ol>
-                    <p className="text-[#D4D4D8] text-sm mt-2">{ATL_PICKUP_ARRIVED}</p>
+                    <div className="mt-3 grid gap-4 sm:grid-cols-[180px_1fr] sm:items-center">
+                      <AtlPickupVideo className="max-w-[240px]" />
+                      <div>
+                        <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
+                          {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
+                        </ol>
+                        <p className="text-[#D4D4D8] text-sm mt-2">{ATL_PICKUP_ARRIVED}</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
 

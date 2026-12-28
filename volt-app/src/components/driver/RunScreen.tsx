@@ -44,7 +44,7 @@ const midBtn = "rounded-xl border border-white/15 text-white text-sm font-medium
 export default function RunScreen(p: RunScreenProps) {
   const { run, settings, now } = p;
   const d = useMemo(() => deriveRun(run.trip, run.riders, run.events, now, settings), [run, now, settings]);
-  const pos = estimatePosition(d, run.trip.routeMinutes, now);
+  const pos = estimatePosition(d, now);
   const [checkDone, setCheckDone] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const needsCheck = !run.checkedToday && !checkDone && d.stage === "not_started" && !!run.vehicle;

@@ -44,7 +44,7 @@ test("merged drop-off ends at ATL instead of driving back", () => {
   const ev = [{ kind: "left_volt" as const, at: at(12) }, { kind: "stop_done" as const, terminal: rider.terminal, at: at(14) }];
   const d = deriveRun(t, [rider], ev, ms(at(14, 5)));
   assert.equal(d.next.label, "Done, next is the 4:00 PM pickup");
-  assert.equal(estimatePosition(d, 120, ms(at(15))).label, "At ATL");
+  assert.equal(estimatePosition(d, ms(at(15))).label, "At ATL");
   assert.deepEqual(runIssues(d, [rider], 120, ms(at(18))), []); // not "overdue home"
 });
 
@@ -55,13 +55,13 @@ test("merged pickup after a wait: no late-leaving alert, rider ETA is the pickup
   assert.deepEqual(runIssues(d, [rider], 120, ms(at(15))), []);
   assert.equal(runIssues(d, [rider], 120, ms(at(16, 15)))[0].key, "late_start");
   d = deriveRun(t, [rider], [{ kind: "left_volt", at: at(15, 45) }], ms(at(15, 50)));
-  assert.equal(etaForStop(d, rider.terminal, 120, ms(at(15, 50)))!.from, at(15, 57));
-  assert.equal(estimatePosition(d, 120, ms(at(15, 50))).fromColumbus, 1);
+  assert.equal(etaForStop(d, rider.terminal, ms(at(15, 50)))!.from, at(15, 57));
+  assert.equal(estimatePosition(d, ms(at(15, 50))).fromColumbus, 1);
 });
 
 test("merged pickup with no wait drives out normally", () => {
   const t: RunTrip = { kind: "from_atl", departureAt: at(16), routeMinutes: 120, merge: { role: "pickup", waitMinutes: 0, otherTime: "14:00" } };
   const d = deriveRun(t, [rider], [{ kind: "left_volt", at: at(14) }], ms(at(15)));
-  assert.equal(estimatePosition(d, 120, ms(at(15))).fromColumbus, 0.5);
+  assert.equal(estimatePosition(d, ms(at(14, 45))).fromColumbus, 0.5);
   assert.deepEqual(runIssues(d, [rider], 120, ms(at(16, 20))), []); // dropping off first
 });

@@ -18,7 +18,7 @@ import { displayTime12h } from "@/lib/booking";
 import { easternToday } from "@/lib/format";
 import { easternInstant } from "@/lib/staff-pricing";
 import { trackUrl } from "@/lib/driver-runs-server";
-import { atlPickupDirections } from "@/lib/atl-pickup";
+import { ATL_PICKUP_PAGE_URL, atlPickupDirections } from "@/lib/atl-pickup";
 
 const DAY_OF_HOURS = 3;
 const SKIP_IF_SENT_WITHIN_HOURS = 6;
@@ -77,6 +77,7 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
 
   const { business } = await loadAppSettings();
   const directions = atlPickupDirections(business.phone);
+  const watch = `Watch how: ${ATL_PICKUP_PAGE_URL}`;
   let due = 0;
   let sent = 0;
   let failed = 0;
@@ -92,7 +93,7 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
       // (due counts legs looked at; sent/failed count new messages)
       if (sms && r.sms_consent && c.phone && !done.has(`atl_directions:${r.id}:${t.id}`)) {
         items.push({
-          channel: "sms", to: c.phone, text: `${intro}\n\n${directions}`,
+          channel: "sms", to: c.phone, text: `${intro}\n\n${directions}\n\n${watch}`,
           reservationId: r.id, kind: "atl_directions", dedupeKey: `atl_directions:${r.id}:${t.id}`,
         });
       }
@@ -100,8 +101,8 @@ export async function queueAtlPickupDirections(sb: Db): Promise<Record<string, n
         const subject = `Your ATL pickup is at the Renaissance Hotel — ${when}`;
         const body = `${intro.replace(/^Volt Transportation: /, "")}\n\n${directions}`;
         items.push({
-          channel: "email", to: c.email, subject, text: body,
-          html: emailHtml("Welcome to Atlanta!", body, undefined, business),
+          channel: "email", to: c.email, subject, text: `${body}\n\n${watch}`,
+          html: emailHtml("Welcome to Atlanta!", body, { label: "Watch the 1-minute video", url: ATL_PICKUP_PAGE_URL }, business),
           reservationId: r.id, kind: "atl_directions_email", dedupeKey: `atl_directions_email:${r.id}:${t.id}`,
         });
       }

@@ -12,7 +12,7 @@ const rider = (id: string, x: Partial<RunRider> = {}): RunRider => ({
 });
 const drop: RunTrip = { kind: "to_atl", departureAt: iso(0), routeMinutes: 120 };
 const pick: RunTrip = { kind: "from_atl", departureAt: iso(120), routeMinutes: 120 };
-const run = (t: RunTrip, ev: RunEvent[], m: number) => { const d = deriveRun(t, [rider("a")], ev, at(m)); return { d, pos: estimatePosition(d, 120, at(m)) }; };
+const run = (t: RunTrip, ev: RunEvent[], m: number) => { const d = deriveRun(t, [rider("a")], ev, at(m)); return { d, pos: estimatePosition(d, at(m)) }; };
 
 test("the progress line only shows while the van is on the road", () => {
   const left: RunEvent = { kind: "left_volt", at: iso(0) };

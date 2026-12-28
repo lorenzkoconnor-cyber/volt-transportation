@@ -1,16 +1,19 @@
 import { Check, MapPin, Phone } from "lucide-react";
+import AtlPickupVideo from "@/components/ui/AtlPickupVideo";
 import MapsLink from "@/components/ui/MapsLink";
 import { ATL_PICKUP, ATL_PICKUP_ARRIVED, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 /**
- * How to get from the airport to the Renaissance Hotel: one card per step.
+ * How to get from the airport to the Renaissance Hotel: the video, then one card per step.
  * Used on the homepage and /atl-pickup; the wording lives in lib/atl-pickup.ts.
  */
 export default function AtlPickupGuide({ phone, phoneHref }: { phone: string; phoneHref: string }) {
   const button = "flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-6 py-3.5 font-semibold transition-colors";
   return (
-    <div>
-      <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div className="grid gap-8 lg:grid-cols-[300px_1fr] lg:gap-10 lg:items-center">
+      <AtlPickupVideo className="max-w-[270px] lg:max-w-none" />
+      <div>
+      <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         {ATL_PICKUP_STEPS.map((step, i) => (
           <li key={step} className="glass rounded-2xl p-4 sm:p-5 flex sm:flex-col items-center sm:items-start gap-4">
             <span className="w-10 h-10 flex-shrink-0 rounded-full bg-[#FCC300] text-[#0A0A0A] text-lg font-bold flex items-center justify-center">
@@ -37,6 +40,7 @@ export default function AtlPickupGuide({ phone, phoneHref }: { phone: string; ph
         <a href={phoneHref} className={`${button} border border-white/20 hover:bg-white/5 text-white`}>
           <Phone className="w-5 h-5 text-[#FCC300]" aria-hidden /> Lost? Call {phone}
         </a>
+      </div>
       </div>
     </div>
   );

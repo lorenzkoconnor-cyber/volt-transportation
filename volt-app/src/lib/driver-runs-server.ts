@@ -460,7 +460,7 @@ async function notifyRiders(sb: Db, run: RunPayload, what: "on_the_way" | "arriv
       sms = `Volt Transportation: ${driverFirst} has arrived at ${terminalShort(terminal!)}. Pickup spot: ${spot} Look for ${van}. ` +
         `Running late? ${url}`;
     } else {
-      const eta = etaForStop(derived, rider.terminal, run.trip.routeMinutes, Date.now());
+      const eta = etaForStop(derived, rider.terminal, Date.now());
       if (!eta) continue;
       key = `atl_eta:${run.trip.id}:${terminal}:${row.id}`;
       subject = "Your Volt driver is at the airport";

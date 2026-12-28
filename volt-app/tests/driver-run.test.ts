@@ -91,13 +91,33 @@ test("progress moves steadily, never reaches the end on its own", () => {
 test("the van's live position keeps moving between page refreshes", () => {
   const events: RunEvent[] = [{ kind: "left_volt", at: min(0) }];
   const d = deriveRun(pickup, riders, events, T0 + 30 * 60_000);
-  const pos = estimatePosition(d, 120, T0 + 30 * 60_000);
+  const pos = estimatePosition(d, T0 + 30 * 60_000);
   assert.ok(pos.motion);
   const a = livePosition(pos, T0 + 30 * 60_000).fromColumbus;
   const b = livePosition(pos, T0 + 31 * 60_000).fromColumbus;
-  assert.ok(Math.abs(a - 0.25) < 1e-9);
+  assert.ok(Math.abs(a - 1 / 3) < 1e-9);
   assert.ok(b > a);
-  assert.equal(pos.label, "About 90 min to ATL");
+  assert.equal(pos.label, "About 60 min to ATL");
+});
+
+test("live tracking uses a 1h 30m drive; the schedule keeps 2 hours", () => {
+  // Pickup two hours after T0. The van leaves on time.
+  const now = T0 + 10 * 60_000;
+  const d = deriveRun(pickup, riders, [{ kind: "left_volt", at: min(0) }], now);
+  assert.equal(d.schedule.leaveVolt, min(0)); // still leaves 2 hours before pickup
+  assert.equal(d.schedule.backAtVolt, min(240));
+  assert.equal(etaForStop(d, "Domestic – South", now)!.from, min(87)); // 90 min, minus 3
+  assert.equal(estimatePosition(d, now).eta!.from, min(85));
+  // Same drive on the way home.
+  const home = deriveRun(pickup, [rider("a", "Domestic – South")], [
+    { kind: "left_volt", at: min(0) }, { kind: "arrived_stop", terminal: "Domestic – South", at: min(90) },
+    { kind: "stop_done", terminal: "Domestic – South", at: min(125) },
+  ], T0 + 130 * 60_000);
+  assert.equal(estimatePosition(home, T0 + 130 * 60_000).label, "About 85 min to Volt");
+  // The office isn't warned "should be at ATL by now" until past the 2-hour schedule.
+  const at = (m: number) => runIssues(d, riders, 120, T0 + m * 60_000).some((i) => i.key === "overdue_atl");
+  assert.equal(at(110), false);
+  assert.equal(at(136), true);
 });
 
 test("later stops get an ETA, the current stop doesn't", () => {
@@ -107,8 +127,8 @@ test("later stops get an ETA, the current stop doesn't", () => {
   ];
   const now = T0 + 121 * 60_000;
   const d = deriveRun(pickup, riders, events, now);
-  assert.equal(etaForStop(d, "Domestic – South", 120, now), null);
-  const eta = etaForStop(d, "Domestic – North", 120, now)!;
+  assert.equal(etaForStop(d, "Domestic – South", now), null);
+  const eta = etaForStop(d, "Domestic – North", now)!;
   // 10 min at South + 8 min to North → ~8:18 PM.
   assert.equal(new Date(eta.from).getTime(), T0 + (120 + 10 + 8 - 3) * 60_000);
 });

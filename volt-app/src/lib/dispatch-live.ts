@@ -28,7 +28,7 @@ export function liveRun(run: LiveRunInput, settings: RunSettings & { maxShiftHou
   if (run.driver && shiftMin >= settings.maxShiftHours * 60 && d.stage !== "completed") {
     issues.push({ key: "shift", level: "alert", text: `${run.driver.name} has been on shift ${hoursLabel(shiftMin)} (limit ${settings.maxShiftHours}h)` });
   }
-  return { d, pos: estimatePosition(d, run.trip.routeMinutes, now), issues };
+  return { d, pos: estimatePosition(d, now), issues };
 }
 
 /** Riders waiting on a reply from the office. */

@@ -22,6 +22,7 @@ import { fareDate } from "@/lib/holiday";
 import { codeLabel } from "@/lib/discount-codes";
 import { BOOSTER_FEE_CENTS } from "@/lib/booster";
 import { useAppSettings } from "@/context/SettingsContext";
+import AtlPickupVideo from "@/components/ui/AtlPickupVideo";
 import { ATL_PICKUP, ATL_PICKUP_ARRIVED, ATL_PICKUP_STEPS } from "@/lib/atl-pickup";
 
 interface Props {
@@ -250,6 +251,7 @@ export default function Step5Confirmation({
           <p className="text-[#A1A1AA] text-sm mb-3">
             We pick up at the {ATL_PICKUP.fullName} ({ATL_PICKUP.address}), {ATL_PICKUP.near}. After landing:
           </p>
+          <AtlPickupVideo className="max-w-[240px] mb-4" />
           <ol className="list-decimal pl-5 space-y-1.5 text-sm text-[#D4D4D8]">
             {ATL_PICKUP_STEPS.map((step) => <li key={step}>{step}</li>)}
           </ol>

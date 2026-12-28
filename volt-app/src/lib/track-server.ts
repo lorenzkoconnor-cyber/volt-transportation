@@ -103,7 +103,7 @@ export async function loadTrack(token: string): Promise<TrackPayload | null> {
   if (me) {
     const idx = d.stops.findIndex((s) => s.terminal === me.terminal);
     const stop = d.stops[idx];
-    const eta = etaForStop(d, me.terminal, trip.routeMinutes, now);
+    const eta = etaForStop(d, me.terminal, now);
     myStop = {
       terminal: me.terminal,
       short: terminalShort(me.terminal),
@@ -134,7 +134,7 @@ export async function loadTrack(token: string): Promise<TrackPayload | null> {
     driver: leg.run?.driver ? { firstName: leg.run.driver.firstName, photoUrl: leg.run.driver.photoUrl } : null,
     vehicle: leg.run?.vehicle ? { name: leg.run.vehicle.name, plate: leg.run.vehicle.plate } : null,
     stage: d.stage,
-    position: estimatePosition(d, trip.routeMinutes, now),
+    position: estimatePosition(d, now),
     myStop,
     stopOrder: d.stops.map((s) => terminalShort(s.terminal)),
     wait: { minutes: settings.waitMinutes, max: settings.waitMaxMinutes },

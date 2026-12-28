@@ -39,6 +39,9 @@ export const ATL_PICKUP_STEPS = [
 
 export const ATL_PICKUP_ARRIVED = "You made it! Go inside, sit in the lobby, and relax until your pickup time.";
 
+/** The page with the how-to video and the steps. */
+export const ATL_PICKUP_PAGE_URL = "https://volt-transportation.com/atl-pickup";
+
 /** The owner's "Welcome to Atlanta!" directions, word for word. */
 export function atlPickupDirections(phone: string): string {
   return [

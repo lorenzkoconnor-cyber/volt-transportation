@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Phone, MapPin, Check, Clock, Plane, Luggage, ArrowLeftRight, XCircle, Loader2, MessageSquare, Send } from "lucide-react";
+import AtlPickupVideo from "@/components/ui/AtlPickupVideo";
 import VanProgressBar from "@/components/driver/VanProgressBar";
 import { MESSAGE_MAX, RIDER_STARTERS, terminalShort, to12h } from "@/lib/driver-run";
 import type { TrackPayload } from "@/lib/track-server";
@@ -114,6 +115,7 @@ export default function TrackView({ token, initial }: { token: string; initial: 
           {!page.me.boarded && (
             <div className="rounded-xl bg-white/[0.03] p-3 space-y-2">
               <p className="text-white text-sm font-semibold">Getting from the airport to the {ATL_PICKUP.name}</p>
+              <AtlPickupVideo className="max-w-[240px] my-3" />
               <ol className="list-decimal pl-5 space-y-1 text-[#D4D4D8] text-sm">
                 {ATL_PICKUP_STEPS.map((s) => <li key={s}>{s}</li>)}
               </ol>
