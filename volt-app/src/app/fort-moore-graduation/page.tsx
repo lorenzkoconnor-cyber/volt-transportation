@@ -184,8 +184,7 @@ export default async function FortMooreGraduationPage() {
                   before you book flights, and leave time for Atlanta traffic on the way down.
                 </p>
                 <p>
-                  Graduation weeks bring a lot of families through ATL at once, and each Volt van carries at most 8
-                  passengers. Book your seats as soon as your flights are set.
+                  Graduation weeks bring a lot of families through ATL at once, and seats on each Volt van are limited. Book your seats as soon as your flights are set.
                 </p>
                 <p>
                   Our vans end at Volt&apos;s lobby at {s.business.street}, {s.business.cityLine}. To be dropped at your
