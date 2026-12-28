@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
   title: "Columbus GA to Atlanta Airport Shuttle Service | Volt Transportation",
   description:
-    `Book your Columbus GA to Atlanta Airport shuttle today. Premium Ford Transit Passenger Van service — only 8 passengers, professional drivers, ${dollars(pricing.adult)}/adult. Reliable. Comfortable.`,
+    `Book your Columbus GA to Atlanta Airport shuttle today. Premium Ford Transit Passenger Van service — a guaranteed seat, professional drivers, ${dollars(pricing.adult)}/adult. Reliable. Comfortable.`,
   openGraph: {
     title: "Columbus GA to Atlanta Airport Shuttle | Volt Transportation",
     description:

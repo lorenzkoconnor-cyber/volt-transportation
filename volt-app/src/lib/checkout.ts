@@ -16,6 +16,7 @@
 // queue — see src/lib/stripe/holds.ts.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { ONLINE_MAX_SEATS } from "@/lib/online-seats";
 import type Stripe from "stripe";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase/url";
@@ -482,11 +483,15 @@ export async function finalizeCheckout(
     }
 
     // 2. Seats — atomically fails if the trip filled up since checkout began.
-    const { error: seatError } = await sb.rpc("increment_seats_booked", { p_trip_id: payload.tripId, p_count: seats });
+    // Customers stop at the online limit; a ride-along was opened by staff, so it gets every seat.
+    const takeSeats = (tripId: string) => checkout.ride_along_id
+      ? sb.rpc("increment_seats_booked", { p_trip_id: tripId, p_count: seats })
+      : sb.rpc("increment_seats_booked_online", { p_trip_id: tripId, p_count: seats, p_max: ONLINE_MAX_SEATS });
+    const { error: seatError } = await takeSeats(payload.tripId);
     if (seatError) return await failSoldOut(sb, checkoutId, paymentIntentId, checkout.discount_code_id, "Sorry — that departure just sold out. Your payment has been released. Please pick another time.");
     outboundHeld = true;
     if (payload.isRoundTrip && payload.returnTripId) {
-      const { error: returnSeatError } = await sb.rpc("increment_seats_booked", { p_trip_id: payload.returnTripId, p_count: seats });
+      const { error: returnSeatError } = await takeSeats(payload.returnTripId);
       if (returnSeatError) {
         await sb.rpc("decrement_seats_booked", { p_trip_id: payload.tripId, p_count: seats });
         outboundHeld = false;

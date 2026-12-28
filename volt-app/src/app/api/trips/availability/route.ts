@@ -5,8 +5,9 @@ import {
   DEFAULT_FLIGHT_TIMING, DEFAULT_ONLINE_CUTOFF_MINUTES, arrivalFor, canJoinScheduledVan, displayTime12h, runsAroundTheClock,
   type FlightTimingSettings, type RouteSchedule,
 } from "@/lib/booking";
-import { CUSTOM_BOOKING_ROLES, easternInstant } from "@/lib/staff-pricing";
+import { canCustomizeBookings, easternInstant } from "@/lib/staff-pricing";
 import { requireStaff } from "@/lib/staff-booking";
+import { ONLINE_MAX_SEATS, onlineSeatsLeft } from "@/lib/online-seats";
 import { isClosedDay, isOwnerOnlyTrip, ownerCanReopen } from "@/lib/holiday";
 import { onlineCutoffFor, settingsFromRow } from "@/lib/settings";
 
@@ -19,8 +20,9 @@ async function createClient(): Promise<any> {
 }
 
 // GET /api/trips/availability?route_key=columbus-atl&date=2026-07-10[&staff=1]
-// Custom-time and private departures are never offered online; with staff=1 a
-// signed-in owner/manager gets them too (flagged on each slot). Closed holiday
+// Customers see seats up to the online limit; with staff=1 a signed-in staff
+// member sees every seat on the vehicle. Custom-time and private departures are
+// never offered online; owners/managers get them too (flagged on each slot). Closed holiday
 // departures are left out for everyone but a signed-in owner.
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -36,8 +38,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const supabase = await createClient();
-    const staff = searchParams.get("staff") === "1" ? await requireStaff(CUSTOM_BOOKING_ROLES) : null;
-    const staffView = !!staff && !(staff instanceof NextResponse);
+    const staff = searchParams.get("staff") === "1" ? await requireStaff() : null;
+    const isStaff = !!staff && !(staff instanceof NextResponse);
+    const staffView = isStaff && canCustomizeBookings(staff.employee.role);
     const isOwner = staffView && staff.employee.role === "owner";
     const ownerHoliday = isOwner && isClosedDay(date);
 
@@ -92,7 +95,9 @@ export async function GET(request: NextRequest) {
     // Format response
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const slots = offered.map((trip: any) => {
-      const seatsLeft = trip.total_capacity - trip.seats_booked;
+      const seatsLeft = isStaff
+        ? trip.total_capacity - trip.seats_booked
+        : onlineSeatsLeft(trip.total_capacity, trip.seats_booked);
       const departsIn = easternInstant(date, trip.departure_time.slice(0, 5)) - now;
       const insideCutoff = departsIn < onlineCutoffFor(cutoffRules, originKey, trip.departure_time) * 60_000;
       const joinable = insideCutoff && !trip.is_private &&
@@ -107,7 +112,7 @@ export async function GET(request: NextRequest) {
         // A private van is full to everyone but the booking already on it.
         available: seatsLeft > 0 && !(trip.is_private && trip.seats_booked > 0),
         seatsLeft,
-        totalSeats: trip.total_capacity,
+        totalSeats: isStaff ? trip.total_capacity : Math.min(trip.total_capacity, ONLINE_MAX_SEATS),
         ...(staffView ? { custom: !!trip.is_custom, private: !!trip.is_private } : {}),
         ...(isOwner && isOwnerOnlyTrip(asTrip(trip)) ? { ownerOnly: true } : {}),
         departed: departsIn <= 0,

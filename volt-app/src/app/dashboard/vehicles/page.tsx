@@ -252,6 +252,7 @@ export default function VehiclesPage() {
                   <Input required type="number" min={1} max={64} value={form.capacity}
                     onChange={(e) => setForm({ ...form, capacity: Math.max(1, parseInt(e.target.value || "8", 10)) })}
                     className={inputCls} />
+                  <p className="text-[#A1A1AA] text-xs mt-1">Passenger seats, not the driver&apos;s. Staff can book all of them; online booking stops at 8.</p>
                 </div>
               </div>
               <div>

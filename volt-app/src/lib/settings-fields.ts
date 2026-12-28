@@ -30,7 +30,7 @@ export const SETTINGS_FIELDS: FieldDef[] = [
   { column: "short_notice_hours", label: "Short-notice window (hours)", kind: "int", min: 0, max: 72 },
   { column: "cancellation_fee_cents", label: "Cancellation fee", kind: "money", min: 0, max: 1000 },
   { column: "arrive_early_minutes", label: "Arrive early (minutes)", kind: "int", min: 0, max: 120 },
-  { column: "default_van_capacity", label: "Seats per van", kind: "int", min: 1, max: 60 },
+  { column: "default_van_capacity", label: "Seats before a vehicle is assigned", kind: "int", min: 1, max: 60 },
   // Reminders
   { column: "reminder_first_enabled", label: "First reminder on", kind: "bool" },
   { column: "reminder_first_hours", label: "First reminder (hours before)", kind: "int", min: 2, max: 72 },

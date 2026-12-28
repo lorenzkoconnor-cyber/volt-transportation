@@ -213,19 +213,10 @@ export default function SettingsPage() {
 }
 
 function VanSizeCard({ settings, onSaved }: { settings: any; onSaved: () => void }) {
-  const [apply, setApply] = useState(true);
   return (
-    <FieldsCard icon={Bus} title="Seats Per Van" settings={settings} onSaved={onSaved}
-      description="How many seats new departures get. Change a single departure in Dispatch."
-      rows={[{ column: "default_van_capacity", title: "Seats on each new departure", suffix: "seats" }]}
-      extraPayload={() => ({ applyCapacityToUpcoming: apply })}>
-      {() => (
-        <label className="flex items-center gap-2 text-sm text-[#A1A1AA] cursor-pointer">
-          <input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)} className="accent-[#FCC300]" />
-          Also update upcoming departures still at the old size (never below the riders already booked)
-        </label>
-      )}
-    </FieldsCard>
+    <FieldsCard icon={Bus} title="Seats Before a Vehicle Is Assigned" settings={settings} onSaved={onSaved}
+      description="Once a vehicle is assigned in Dispatch, the departure gets that vehicle's capacity from the Vehicles page. Until then staff can book this many. Customers online can only fill a van to 8. Use your smallest van's size so any van can run it. Saving updates upcoming departures with no vehicle."
+      rows={[{ column: "default_van_capacity", title: "Seats with no vehicle assigned", suffix: "seats" }]} />
   );
 }
 

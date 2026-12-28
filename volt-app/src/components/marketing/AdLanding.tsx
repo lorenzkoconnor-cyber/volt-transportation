@@ -48,7 +48,7 @@ export default function AdLanding({ copy, settings: s }: { copy: AdLandingCopy; 
       : { icon: Clock, title: `${every}, 7 days a week`, desc: `Vans leave Columbus from ${displayTime12h(toAtl.first)} to ${displayTime12h(toAtl.last)}. Pick the one that fits your flight.` },
     { icon: Car, title: "Free parking in Columbus", desc: `Leave your car at our lobby, ${s.business.street}, for as long as you're gone.` },
     { icon: Plane, title: "Dropped at your terminal", desc: `About ${hours} hours to Hartsfield-Jackson (ATL), and someone else drives.` },
-    { icon: Luggage, title: "Luggage help, max 8 riders", desc: "Your driver loads your bags. Never more than 8 passengers per van." },
+    { icon: Luggage, title: "Luggage help, guaranteed seat", desc: "Your driver loads your bags, and your seat is yours once you book." },
   ];
 
   return (

@@ -20,7 +20,7 @@ const features = [
     icon: Users,
     title: "More Comfort",
     description:
-      "We limit each vehicle to just 8 passengers, so you always have room to stretch out and relax.",
+      "Ride in a premium Ford Transit Passenger Van with a seat that's yours from the moment you book.",
   },
   {
     icon: Star,

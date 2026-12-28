@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { pricing } = await getAppSettings();
   const description =
     `Flying into Atlanta for a Fort Moore graduation? Volt's shuttle picks you up near Hartsfield-Jackson (ATL) and ` +
-    `brings you to Columbus, GA — ${dollars(pricing.adult)} per adult, max 8 passengers per van, departures every day. ` +
+    `brings you to Columbus, GA — ${dollars(pricing.adult)} per adult, a guaranteed seat, departures every day. ` +
     `Round trips back to ATL after the ceremony.`;
   return {
     title: "Fort Moore Graduation Transportation | Atlanta Airport (ATL) to Columbus Shuttle",
@@ -69,7 +69,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Should we book ahead for graduation week?",
-      answer: "Yes. Each van carries at most 8 passengers, and graduation weeks bring many families through ATL at the same time. Booking early is the best way to get the van that fits your flight.",
+      answer: "Yes. Seats on each van are limited, and graduation weeks bring many families through ATL at the same time. Booking early is the best way to get the van that fits your flight.",
     },
     {
       question: "Does my new soldier get the Military Discount?",
@@ -121,7 +121,7 @@ export default async function FortMooreGraduationPage() {
   ];
 
   const features = [
-    { icon: Users, title: "Room for the whole family", desc: "Never more than 8 passengers per Ford Transit Passenger Van, with space for everyone's bags." },
+    { icon: Users, title: "Room for the whole family", desc: "Ride together in a Ford Transit Passenger Van, with space for everyone's bags." },
     { icon: Luggage, title: "Luggage help", desc: "Your driver loads and unloads your bags, and every rider gets complimentary bottled water." },
     { icon: Car, title: "No rental car needed", desc: "Skip the rental counter and the 100-mile drive after a long flight." },
     { icon: Coffee, title: "A lounge in Columbus", desc: "Wait inside our air-conditioned lounge before your van back to the airport." },

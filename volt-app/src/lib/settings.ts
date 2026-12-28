@@ -92,7 +92,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editCutoffHours: 24,
   returnEditCutoffHours: 2,
   discountCodeValidDays: 3,
-  defaultVanCapacity: 8,
+  defaultVanCapacity: 10,
   reminders: { firstEnabled: true, firstHours: 24, secondEnabled: true, secondHours: 2 },
   reviews: { requestsEnabled: true, googleUrl: null },
   schedule: {

@@ -256,7 +256,7 @@ async function scanVanCapacity(sb: Db): Promise<number> {
   const until = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const { data } = await sb
     .from("trips")
-    .select("id, departure_date, departure_time, total_capacity, seats_booked, route:routes(origin_label, destination_label)")
+    .select("id, departure_date, departure_time, total_capacity, seats_booked, route:routes(origin_label, destination_label), trip_vehicles(vehicle:vehicles(capacity))")
     .in("status", ["scheduled", "boarding"])
     .gte("departure_date", today)
     .lte("departure_date", until);
@@ -264,11 +264,14 @@ async function scanVanCapacity(sb: Db): Promise<number> {
   for (const t of data ?? []) {
     if (t.seats_booked < t.total_capacity) continue;
     if (easternInstant(t.departure_date, t.departure_time.slice(0, 5)) < Date.now()) continue;
-    const over = t.seats_booked > t.total_capacity;
+    // total_capacity never drops below the riders booked, so compare with the vehicles themselves.
+    const vans = (t.trip_vehicles ?? []) as unknown as { vehicle: { capacity: number } | null }[];
+    const seats = vans.length ? vans.reduce((n, v) => n + (v.vehicle?.capacity ?? 0), 0) : t.total_capacity;
+    const over = t.seats_booked > seats;
     await raiseStaffAlert(sb, "van_capacity", {
       key: `trip:${t.id}:${over ? `over:${t.seats_booked}` : "full"}`,
       subject: over
-        ? `Van OVER capacity — ${t.seats_booked}/${t.total_capacity} seats`
+        ? `Van OVER capacity — ${t.seats_booked}/${seats} seats`
         : `Van fully booked — ${t.total_capacity} seats`,
       text:
         `${t.route?.origin_label ?? ""} → ${t.route?.destination_label ?? ""}, ${formatDateShort(t.departure_date)} at ${formatTime12h(t.departure_time)}.\n` +

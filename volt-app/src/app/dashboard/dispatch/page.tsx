@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
 import MergeBar from "@/components/admin/MergeBar";
 import { countTrips, loadMerges, mergePartner, type TripMerge } from "@/lib/trip-merge";
 import { addDays } from "@/lib/calendar";
@@ -85,13 +84,11 @@ export default function DispatchPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [addRouteId, setAddRouteId] = useState("");
   const [addTime, setAddTime] = useState("08:00");
-  const [addCapacity, setAddCapacity] = useState(8);
   const [addPrivate, setAddPrivate] = useState(false);
 
   // Edit-trip modal
   const [editTrip, setEditTrip] = useState<any>(null);
   const [editTime, setEditTime] = useState("08:00");
-  const [editCapacity, setEditCapacity] = useState(8);
   const [editPrivate, setEditPrivate] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -260,6 +257,14 @@ export default function DispatchPage() {
     return driverOptions(run, drivers, availWeekly, availDays, others, maxShiftHours);
   };
 
+  // ── Seats ── the assigned vehicles' capacities added up (null: none assigned yet).
+  const vehicleSeats = (t: any): number | null => {
+    const vans = t?.trip_vehicles ?? [];
+    return vans.length ? vans.reduce((n: number, a: any) => n + (a.vehicle?.capacity ?? 0), 0) : null;
+  };
+  const picked = vehicles.find((v) => v.id === assignVehicleId);
+  const assignSeats = assignTrip && picked ? (vehicleSeats(assignTrip) ?? 0) + picked.capacity : null;
+
   const addTrip = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -269,7 +274,6 @@ export default function DispatchPage() {
       route_id: addRouteId,
       departure_date: date,
       departure_time: addTime,
-      total_capacity: addCapacity,
       seats_booked: 0,
       status: "scheduled",
       is_private: addPrivate,
@@ -291,7 +295,6 @@ export default function DispatchPage() {
   const openEdit = (trip: any) => {
     setEditTrip(trip);
     setEditTime(trip.departure_time.slice(0, 5));
-    setEditCapacity(trip.total_capacity);
     setEditPrivate(!!trip.is_private);
     setEditError("");
   };
@@ -299,10 +302,6 @@ export default function DispatchPage() {
   const saveEditTrip = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTrip) return;
-    if (editCapacity < editTrip.seats_booked) {
-      setEditError(`Capacity can't be below the ${editTrip.seats_booked} seats already booked.`);
-      return;
-    }
     if (!HALF_HOUR.test(editTime)) {
       setEditError("Departures leave on the hour or half hour (e.g. 3:00 or 3:30).");
       return;
@@ -315,7 +314,7 @@ export default function DispatchPage() {
     setEditError("");
     const { error: err } = await sb
       .from("trips")
-      .update({ departure_time: editTime, total_capacity: editCapacity, is_private: editPrivate })
+      .update({ departure_time: editTime, is_private: editPrivate })
       .eq("id", editTrip.id);
     if (err) setEditError(err.message);
     else { setEditTrip(null); await load(); }
@@ -568,7 +567,7 @@ export default function DispatchPage() {
                       <button
                         onClick={() => openEdit(dep)}
                         disabled={busy}
-                        title="Edit time / capacity / private"
+                        title="Edit time / private"
                         className="w-7 h-7 rounded-lg flex items-center justify-center text-[#A1A1AA] hover:text-white hover:bg-white/10 transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -610,6 +609,12 @@ export default function DispatchPage() {
                 <MergeBar trip={dep} nearby={nearby} merges={merges} canMerge={canAssign && date >= localDateString()} onChanged={() => load(true)} />
 
                 <TripWarnings issues={issues} />
+                {vehicleSeats(dep) !== null && dep.seats_booked > vehicleSeats(dep)! && dep.status !== "cancelled" && !finished && (
+                  <p className="flex items-center gap-1.5 px-5 py-2.5 text-red-400 text-xs bg-red-500/10">
+                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                    {dep.seats_booked} riders booked but only {vehicleSeats(dep)} seats. Assign a bigger vehicle or add another.
+                  </p>
+                )}
                 <TripRiders riders={riders} replyRun={assignments[0]?.id ?? null} driverName={assignments[0]?.driver?.first_name ?? null} now={liveNow} onChanged={refreshLive} />
 
                 {/* Vehicle assignments */}
@@ -718,10 +723,8 @@ export default function DispatchPage() {
                     className="w-full h-10 rounded-xl bg-white/5 border border-white/10 text-white px-3 text-sm focus:outline-none focus:border-[#FCC300] [color-scheme:dark]" />
                 </div>
                 <div>
-                  <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Capacity *</Label>
-                  <Input type="number" required min={1} max={64} value={addCapacity}
-                    onChange={(e) => setAddCapacity(Math.max(1, parseInt(e.target.value || "8", 10)))}
-                    className="bg-white/5 border-white/10 text-white h-10 rounded-xl focus:border-[#FCC300]" />
+                  <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Seats</Label>
+                  <p className="text-white text-sm leading-tight pt-1">Set by the vehicle you assign</p>
                 </div>
               </div>
               <PrivateToggle checked={addPrivate} onChange={setAddPrivate} />
@@ -762,10 +765,8 @@ export default function DispatchPage() {
                     className="w-full h-10 rounded-xl bg-white/5 border border-white/10 text-white px-3 text-sm focus:outline-none focus:border-[#FCC300] [color-scheme:dark]" />
                 </div>
                 <div>
-                  <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Capacity *</Label>
-                  <Input type="number" required min={1} max={64} value={editCapacity}
-                    onChange={(e) => setEditCapacity(Math.max(1, parseInt(e.target.value || "8", 10)))}
-                    className="bg-white/5 border-white/10 text-white h-10 rounded-xl focus:border-[#FCC300]" />
+                  <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Seats</Label>
+                  <p className="text-white text-sm leading-tight pt-1">{editTrip.total_capacity} <span className="text-[#A1A1AA] text-xs">{(editTrip.trip_vehicles ?? []).length ? "from the assigned vehicle" : "until a vehicle is assigned"}</span></p>
                 </div>
               </div>
               <PrivateToggle checked={editPrivate} onChange={setEditPrivate} />
@@ -859,6 +860,13 @@ export default function DispatchPage() {
                       </option>
                     ))}
                   </select>
+                  {assignSeats !== null && assignSeats < assignTrip.seats_booked ? (
+                    <p className="text-red-400 text-xs mt-1.5">
+                      Too small: {assignTrip.seats_booked} seats are booked and this makes {assignSeats}.
+                    </p>
+                  ) : assignSeats !== null && (
+                    <p className="text-[#A1A1AA] text-xs mt-1.5">This trip will have {assignSeats} seats ({assignTrip.seats_booked} booked).</p>
+                  )}
                 </div>
                 <div>
                   <Label className="text-[#A1A1AA] text-xs mb-1.5 block">Driver</Label>

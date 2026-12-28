@@ -8,6 +8,7 @@ import {
 import { CODE_ERRORS } from "@/lib/discount-codes";
 import { easternInstant } from "@/lib/staff-pricing";
 import { canJoinScheduledVan } from "@/lib/booking";
+import { onlineSeatsLeft } from "@/lib/online-seats";
 import { loadAppSettings } from "@/lib/settings-server";
 import { isOwnerOnlyTrip, tripFareDate } from "@/lib/holiday";
 import { onlineCutoffFor, onlineNoticeRule, snapshotFrom } from "@/lib/settings";
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
       const cutoffMs = onlineCutoffFor(settings, t.route?.origin_key, t.departure_time) * 60_000;
       const departsInMs = easternInstant(t.departure_date, t.departure_time.slice(0, 5)) - Date.now();
       const joinable = canJoinScheduledVan({
-        seatsBooked: t.seats_booked, seatsLeft: t.total_capacity - t.seats_booked, departsInMs, status: t.status,
+        seatsBooked: t.seats_booked, seatsLeft: onlineSeatsLeft(t.total_capacity, t.seats_booked), departsInMs, status: t.status,
       });
       if (departsInMs < cutoffMs && !joinable) {
         return NextResponse.json(
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
           { status: 409 },
         );
       }
-      if (t.total_capacity - t.seats_booked < seats) {
+      if (onlineSeatsLeft(t.total_capacity, t.seats_booked) < seats) {
         return NextResponse.json({ error: "Sorry — that departure doesn't have enough seats left. Please pick another time." }, { status: 409 });
       }
     }

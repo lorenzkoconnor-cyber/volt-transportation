@@ -6,7 +6,6 @@ import { FIELD_BY_COLUMN, SETTINGS_FIELDS, crossFieldError, displayValue, parseF
 import { TEMPLATES, unknownPlaceholders, type TemplateKey } from "@/lib/message-templates";
 import { createBlackout, removeBlackout, type BlackoutDirection } from "@/lib/blackouts";
 import { easternInstant } from "@/lib/staff-pricing";
-import { easternToday } from "@/lib/format";
 import { displayTime12h } from "@/lib/booking";
 import { ALERT_TYPES } from "@/lib/alert-types";
 
@@ -121,24 +120,10 @@ export async function POST(request: NextRequest) {
           if (error) throw error;
         }
 
-        // Optionally resize upcoming vans that are still at the old default size.
-        let resized = 0;
-        if ("default_van_capacity" in update && body.applyCapacityToUpcoming) {
-          const next = update.default_van_capacity as number;
-          const { data } = await sb.from("trips")
-            .update({ total_capacity: next })
-            .gte("departure_date", easternToday())
-            .eq("status", "scheduled")
-            .eq("total_capacity", current.default_van_capacity)
-            .lte("seats_booked", next)
-            .select("id");
-          resized = data?.length ?? 0;
-          lines.push(`Resized ${resized} upcoming departures to ${next} seats`);
-        }
-
+        // A new default_van_capacity resizes upcoming departures with no vehicle (trigger, migration 050).
         await logChange(ctx, "Booking settings", [...lines, ...durationLines]);
         invalidateSettingsCache();
-        return NextResponse.json({ ok: true, changed: lines.length + durationLines.length, resized });
+        return NextResponse.json({ ok: true, changed: lines.length + durationLines.length });
       }
 
       // ── Daily schedule ─────────────────────────────────────────────────────

@@ -277,7 +277,7 @@ export default function Step1Search({ initial, onChange, onNext, staff = false }
         <Label className="text-[#A1A1AA] text-xs mb-3 block">Passengers & Add-ons</Label>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: "Adults", key: "adults", opts: [1,2,3,4,5,6,7,8], handler: handleAdults, value: search.adults },
+            { label: "Adults", key: "adults", opts: staff ? [1,2,3,4,5,6,7,8,9,10,11,12] : [1,2,3,4,5,6,7,8], handler: handleAdults, value: search.adults },
             { label: "Children", key: "children", opts: [0,1,2,3,4,5], handler: handleChildren, value: search.children },
             { label: "Pets", key: "pets", opts: [0,1,2], handler: handlePets, value: search.pets },
             { label: "Extra Bags", key: "extraBags", opts: [0,1,2,3,4], handler: handleBags, value: search.extraBags },

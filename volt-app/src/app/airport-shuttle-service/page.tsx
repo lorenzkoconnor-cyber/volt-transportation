@@ -39,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { pricing } = await getAppSettings();
   const description =
     `Airport shuttle service from Columbus, GA to Atlanta Hartsfield-Jackson Airport (ATL). ` +
-    `${dollars(pricing.adult)} per adult, no fuel surcharge, max 8 passengers per van, free parking and a ` +
+    `${dollars(pricing.adult)} per adult, no fuel surcharge, a guaranteed seat, free parking and a ` +
     `private lounge. Serving Columbus, Fort Benning, Phenix City and Auburn. Book online in 2 minutes.`;
   return {
     title: "Airport Shuttle Service | Columbus GA to Atlanta Airport (ATL)",
@@ -98,7 +98,7 @@ const faqFor = (s: AppSettings) => {
     },
     {
       question: "Do I need to book the airport shuttle in advance?",
-      answer: `Booking ahead is the best way to guarantee your seat, since each van carries at most 8 passengers. ${onlineNoticeRule(s)}. For anything sooner, call ${s.business.phone} and speak with a manager.`,
+      answer: `Booking ahead is the best way to guarantee your seat, since seats on each van are limited. ${onlineNoticeRule(s)}. For anything sooner, call ${s.business.phone} and speak with a manager.`,
     },
   ];
 };
@@ -160,7 +160,7 @@ export default async function AirportShuttleServicePage() {
   const every = toAtl.intervalMinutes % 60 === 0 ? `Every ${toAtl.intervalMinutes / 60 === 1 ? "hour" : `${toAtl.intervalMinutes / 60} hours`}` : `Every ${toAtl.intervalMinutes} min`;
 
   const features = [
-    { icon: Users, title: "Never more than 8 passengers", desc: "Every van is a Ford Transit Passenger Van capped at 8 riders, so you get a real seat and room for your bags — not a packed bus." },
+    { icon: Users, title: "A van, not a bus", desc: "You ride in a Ford Transit Passenger Van and we never sell more seats than it has, so you get a real seat and room for your bags — not a packed bus." },
     { icon: Car, title: "Free parking in Columbus", desc: `Leave your car at our lobby on ${s.business.street.split(",")[0]} for free instead of paying for airport parking in Atlanta.` },
     { icon: Coffee, title: "A lounge, not a curb", desc: "Wait inside our air-conditioned passenger lounge with seating and a TV until it's time to board." },
     { icon: Luggage, title: "Luggage help & bottled water", desc: "Your driver loads and unloads your bags, and every rider gets complimentary bottled water." },
@@ -175,7 +175,6 @@ export default async function AirportShuttleServicePage() {
     ["Pet fare", dollars(P.pet), dollars(COMPETITOR.pet)],
     ["Fuel surcharge", "None", `${dollars(COMPETITOR.fuelSurcharge)} per passenger (since May 5, 2026)`],
     ["Fare changes by date or time", "No — one fixed price", "Yes — “fares may fluctuate based on the exact date and time”"],
-    ["Passengers per vehicle", "Max 8 in a Ford Transit Passenger Van", "Not published"],
     ["Columbus pickup", `Volt's own lobby at ${s.business.street} with free parking`, `Their own office; downtown hotel stops are by reservation, no parking, +${dollars(COMPETITOR.hotelExtra)}`],
     ["Indoor passenger lounge", "Yes", "Not advertised"],
     ["Bottled water & luggage help", "Included", "Not advertised"],
@@ -199,7 +198,7 @@ export default async function AirportShuttleServicePage() {
             <p className="text-[#A1A1AA] text-lg max-w-2xl mx-auto mb-8">
               Skip the 100-mile drive and the airport parking bill. Volt Transportation runs a premium airport shuttle
               between Columbus, Georgia and Hartsfield-Jackson Atlanta International Airport — {dollars(P.adult)} a seat,
-              never more than 8 passengers, every day of the week.
+              with a guaranteed seat, every day of the week.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <BookButton />

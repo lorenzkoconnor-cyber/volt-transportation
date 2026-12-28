@@ -180,16 +180,16 @@ export default function Step2Departures({
 
     if (search.hasFlight) {
       Promise.all([
-        fetchFlightLeg(search.from, search.to, search.outboundFlight, customTimes),
-        search.roundTrip ? fetchFlightLeg(search.to, search.from, search.returnFlight, customTimes) : Promise.resolve(null),
+        fetchFlightLeg(search.from, search.to, search.outboundFlight, staff),
+        search.roundTrip ? fetchFlightLeg(search.to, search.from, search.returnFlight, staff) : Promise.resolve(null),
       ])
         .then(([out, ret]) => finish({ outboundLeg: out, returnLeg: ret }))
         .catch(fail);
     } else {
       Promise.all([
-        fetchAirportLeg(search.from, search.to, search.date, customTimes, staff),
+        fetchAirportLeg(search.from, search.to, search.date, staff, staff),
         search.roundTrip && search.returnDate
-          ? fetchAirportLeg(search.to, search.from, search.returnDate, customTimes, staff)
+          ? fetchAirportLeg(search.to, search.from, search.returnDate, staff, staff)
           : Promise.resolve(null),
       ])
         .then(([out, ret]) =>
@@ -204,7 +204,7 @@ export default function Step2Departures({
     }
 
     return () => { cancelled = true; };
-  }, [search, initialPicks, heldSeats, staff, customTimes]);
+  }, [search, initialPicks, heldSeats, staff]);
 
   useEffect(() => {
     if (!loading) onChange?.(selectedOutbound, selectedReturn);

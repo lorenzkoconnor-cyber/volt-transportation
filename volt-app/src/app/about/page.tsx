@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 const differentiators = [
   { icon: Zap, title: "Ford Transit Fleet", desc: "We operate a fleet of premium Ford Transit Passenger Vans — built for safe, comfortable group transportation." },
-  { icon: Users, title: "Maximum 8 Passengers", desc: "We cap every vehicle at 8 passengers. No overcrowding. Every passenger gets room to breathe and relax." },
+  { icon: Users, title: "A Seat for Every Rider", desc: "We never book more riders than the van has seats, so your seat is yours from the moment you book." },
   { icon: Shield, title: "Professional Drivers", desc: "Every driver is background-checked, professionally trained, and held to a chauffeur-level standard of service." },
   { icon: Star, title: "Complimentary Water", desc: "Bottled water and full luggage assistance are included with every trip." },
   { icon: CheckCircle, title: "Extra Legroom", desc: "Ford Transit vans offer generous seating space — a far more comfortable experience than rideshares or buses." },
@@ -90,7 +90,7 @@ export default function AboutPage() {
                   We saw an opportunity to build something better. A dedicated, premium shuttle service with fixed pricing, professional drivers, and a real commitment to the Columbus community.
                 </p>
                 <p className="text-[#A1A1AA] leading-relaxed">
-                  Volt was built from the ground up for this route. Every detail — from the vehicles we chose to the 8-passenger limit — was a deliberate decision to prioritize your comfort and peace of mind.
+                  Volt was built from the ground up for this route. Every detail — from the vehicles we chose to the lounge you wait in — was a deliberate decision to prioritize your comfort and peace of mind.
                 </p>
               </div>
             </div>
