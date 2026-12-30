@@ -2,7 +2,7 @@
 
 import { useAppSettings } from "@/context/SettingsContext";
 import { useEffect, useState, useCallback } from "react";
-import { formatDateShort } from "@/lib/format";
+import { formatEasternDateTime } from "@/lib/format";
 import {
   CUSTOM_CODE_MAX, CUSTOM_CODE_MIN, codeLabel, codeState, formatCode,
   type CodeState, type DiscountCodeType,
@@ -212,7 +212,7 @@ export default function DiscountCodesPage() {
               <div className="text-white text-2xl font-bold font-mono tracking-widest mt-1">{formatCode(created.code)}</div>
               <div className="text-[#A1A1AA] text-xs mt-0.5">
                 {codeLabel({ type: created.discount_type, value: created.value })} · one use · expires{" "}
-                {new Date(created.expires_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                {new Date(created.expires_at).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
               </div>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => copy(formatCode(created.code))}
@@ -246,13 +246,13 @@ export default function DiscountCodesPage() {
                   <div className="flex-1 min-w-[160px]">
                     <div className="text-white text-sm">{c.note}</div>
                     <div className="text-[#A1A1AA] text-xs">
-                      {c.creator ? `${c.creator.first_name} ${c.creator.last_name}` : "—"} · {formatDateShort(c.created_at)}
+                      {c.creator ? `${c.creator.first_name} ${c.creator.last_name}` : "—"} · {formatEasternDateTime(c.created_at).date}
                     </div>
                   </div>
                   <div className="text-xs text-[#A1A1AA] w-36">
                     {state === "active" && timeLeft(c.expires_at)}
                     {state === "used" && (c.reservation?.confirmation_number ? `Used on ${c.reservation.confirmation_number}` : "Used")}
-                    {state === "expired" && `Expired ${formatDateShort(c.expires_at)}`}
+                    {state === "expired" && `Expired ${formatEasternDateTime(c.expires_at).date}`}
                     {state === "revoked" && "Cancelled"}
                   </div>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATE_STYLES[state]}`}>

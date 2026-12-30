@@ -18,9 +18,12 @@ export function formatCents(cents: number): string {
     : `$${dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// "2026-07-18" → "Jul 18" (timezone-safe)
+// "2026-07-18" → "Jul 18" (timezone-safe). Full timestamps show their Eastern date.
 export function formatDateShort(dateStr: string): string {
   if (!dateStr) return "";
+  if (dateStr.length > 10) {
+    return new Date(dateStr).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+  }
   const d = new Date(dateStr + "T12:00:00");
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }

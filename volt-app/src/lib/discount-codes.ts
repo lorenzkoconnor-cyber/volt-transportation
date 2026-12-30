@@ -6,7 +6,7 @@
 
 import { money } from "@/lib/booking";
 
-export const DISCOUNT_CODE_DAYS = 3; // default; the live value is in Settings (discount_code_valid_days)
+export const DISCOUNT_CODE_DAYS = 365; // default; the live value is in Settings (discount_code_valid_days)
 
 export type DiscountCodeType = "percent" | "fixed";
 
